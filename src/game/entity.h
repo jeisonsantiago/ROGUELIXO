@@ -1,39 +1,37 @@
 #ifndef ENTITY_H
 #define ENTITY_H
 
-#define MAX_ENTITIES 1024
+#include "game/move.h"
+
+#define MAX_ENTITIES 512
 
 typedef enum {
-    ENTITY_NONE = 0,
-    ENTITY_PLAYER,
-    ENTITY_GRUNT,
-    ENTITY_GHOST,
-    ENTITY_SPAWNER,
-    ENTITY_PROJECTILE,
-    ENTITY_PICKUP,
+    ENT_NONE,
+    ENT_PLAYER,
+    ENT_GRUNT,
+    ENT_GHOST,
+    ENT_TYPE_COUNT
 } EntityType;
 
-typedef struct {
+typedef struct Entity{
     EntityType type;
-    bool    active;
-    Vector2 pos;
-    Vector2 vel;
-    float   radius;
-    float   speed;
-    int     hp;
-    int     owner;   /* index of who fired it, -1 if none */
-    float   timer;   /* cooldown, lifetime, spawn timer... */
+    bool  active;
+    Mover m;
+    float size;
+    int   hp;
+    float flash;
 } Entity;
 
-typedef struct {
+typedef struct EntityPool{
     Entity items[MAX_ENTITIES];
-    int    count;    /* highest used slot + 1 */
+    int    free_list[MAX_ENTITIES]; /* stack of free indices */
+    int    free_count;
+    int    active_count;
 } EntityPool;
 
-void    entity_pool_clear(EntityPool *p);
-int     entity_spawn(EntityPool *p, EntityType type, Vector2 pos);
-void    entity_kill(EntityPool *p, int id);
-Entity *entity_get(EntityPool *p, int id);
-void    entity_update_all(EntityPool *p, float dt);
+void    entity_pool_init(EntityPool *p);
+int     entity_spawn(EntityPool *p, EntityType type, Vector2 pos); /* index or -1 */
+void    entity_kill(EntityPool *p, int i);
+Entity *entity_get(EntityPool *p, int i); /* NULL if not active */
 
-#endif // ENTITY_H
+#endif

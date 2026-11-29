@@ -1,89 +1,111 @@
+#include <math.h>
+#include "raylib.h"
+#include "raymath.h"
 #include "game.h"
 #include "game/entity.h"
-#include "core/move.h"
+#include "game/move.h"
 #include "core/input.h"
+#include "game/level.h"
+#include "core/game_state.h"
+#include "core/render_system.h"
+#include "core/context.h"
 
-#define WORLD_W 2000
-#define WORLD_H 2000
+#define CAM_FOLLOW 0.12f
 
-// #define PLAYER_MAX   0.5f   /* px per tick */
-// #define PLAYER_ACCEL 0.25f
-// #define PLAYER_FRIC  0.20f
-#define CAM_FOLLOW   0.12f  /* 0..1 per tick */
-
-#define MAX_ENEMIES 8
-
-typedef struct { Mover m; float size; float flash; } Player;
-typedef struct { Mover m; float size; float speed; bool active; } Enemy;
-
-typedef struct {
-    EntityPool entities;
-    int level, score;
-    Player  player;
-    Enemy   enemies[MAX_ENEMIES];
-    Vector2 cam, cam_prev;
-} GameState;
+#define WORLD_W 100
+#define WORLD_H 100
 
 static GameState g;
 
-static void clamp_mover(Mover *m, float half)
+static void clamp_mover(Map *map, Mover *m, float half)
 {
+    float world_w = map->w * 16;
+    float world_h = map->h * 16;
+
     if (m->pos.x < half)           { m->pos.x = half;           m->vel.x = 0; }
-    if (m->pos.x > WORLD_W - half) { m->pos.x = WORLD_W - half; m->vel.x = 0; }
+    if (m->pos.x > world_w - half) { m->pos.x = world_w - half; m->vel.x = 0; }
     if (m->pos.y < half)           { m->pos.y = half;           m->vel.y = 0; }
-    if (m->pos.y > WORLD_H - half) { m->pos.y = WORLD_H - half; m->vel.y = 0; }
+    if (m->pos.y > world_h - half) { m->pos.y = world_h - half; m->vel.y = 0; }
 }
 
 void game_init(void)
 {
     g = (GameState){0};
+    entity_pool_init(&g.entities);
 
-    g.player.m.pos = g.player.m.prev = (Vector2){ 200, 200 };
-    g.player.size  = 12;
+    // load map (level start)
+    // map_load(&g.level.map,TextFormat("%s/maps/level1.txt",RESOURCES_PATH));
+    // Vector2 player_start = map_player_start(&g.level.map);
+    level_load(&g.level,TextFormat("%s/maps/level1.txt",RESOURCES_PATH));
 
-    g.player.m.speed = 0.5f;   /* px per tick */
-    g.player.m.accel = 0.25f;
-    g.player.m.friction = 0.20f;
+    g.player_id = entity_spawn(&g.entities, ENT_PLAYER, (Vector2){ g.level.player_start.x, g.level.player_start.y});
 
-    g.enemies[0] = (Enemy){ .m = { .pos = {120,120}, .prev = {120,120} },
-                            .size = 12, .speed = 0.3f, .active = true };
-    g.enemies[1] = (Enemy){ .m = { .pos = {300,120}, .prev = {300,120} },
-                            .size = 12, .speed = 0.1f, .active = true };
+    // entity_spawn(&g.entities, ENT_GRUNT, (Vector2){ 120, 120 });
+    // entity_spawn(&g.entities, ENT_GRUNT, (Vector2){ 320, 260 });
+    // entity_spawn(&g.entities, ENT_GHOST, (Vector2){ 300, 120 });
 
-    g.cam = g.cam_prev = g.player.m.pos;
+    g.cam = g.cam_prev = entity_get(&g.entities, g.player_id)->m.pos;
+
+    asset_manager_init(&context()->assets);
+    asset_manager_load_all(&context()->assets);
 }
 
-static void update_player(Player *p, float dt)
+static void update_player(Entity *e, float dt)
 {
-    Vector2 dir = input_move_dir();
-    p->m.vel.x = approach(p->m.vel.x, dir.x * p->m.accel,
-                          dir.x != 0 ? p->m.accel : p->m.friction);
-    p->m.vel.y = approach(p->m.vel.y, dir.y * p->m.speed,
-                          dir.y != 0 ? p->m.accel : p->m.friction);
-    mover_move(&p->m);
-    clamp_mover(&p->m, p->size / 2);
+    mover_steer(&e->m, input_move_dir());
 
-    if (p->flash > 0) p->flash -= dt;
-    if (input_pressed(ACTION_FIRE)) p->flash = 0.1f;
+    if (e->flash > 0) e->flash -= dt;
+    if (input_pressed(ACTION_FIRE)) e->flash = 0.1f;
 }
 
-static void update_enemy(Enemy *e, const Player *p)
+static void update_chaser(Entity *e, const Entity *target)
 {
-    Vector2 d = Vector2Subtract(p->m.pos, e->m.pos);
-    float len = Vector2Length(d);
-    e->m.vel = len > 1.0f ? Vector2Scale(d, e->speed / len) : (Vector2){0, 0};
-    mover_move(&e->m);
-    clamp_mover(&e->m, e->size / 2);
+    Vector2 d = Vector2Subtract(target->m.pos, e->m.pos);
+    Vector2 dir = Vector2Length(d) > 1.0f ? Vector2Normalize(d) : (Vector2){0, 0};
+    mover_steer(&e->m, dir);
 }
 
 void game_update(float dt)
 {
-    update_player(&g.player, dt);
-    for (int i = 0; i < MAX_ENEMIES; i++)
-        if (g.enemies[i].active) update_enemy(&g.enemies[i], &g.player);
+    Entity *player = entity_get(&g.entities, g.player_id);
 
-    g.cam_prev = g.cam;
-    g.cam = Vector2Lerp(g.cam, g.player.m.pos, CAM_FOLLOW);
+    for (int i = 0; i < MAX_ENTITIES; i++) {
+        Entity *e = &g.entities.items[i];
+        if (!e->active) continue;
+
+        switch (e->type) {
+        case ENT_PLAYER: update_player(e, dt); break;
+        case ENT_GRUNT:
+        case ENT_GHOST:  if (player) update_chaser(e, player); break;
+        default: break;
+        }
+
+        if (e->type == ENT_GHOST)
+            mover_move(&e->m);                    /* ghosts walk through walls, Gauntlet-style */
+        else
+            map_move(&g.level.map, &e->m, e->size);
+        // mover_move(&e->m);
+
+        clamp_mover(&g.level.map,&e->m, e->size / 2);
+    }
+
+    /* test: K kills the newest enemy, so you can see slots get reused */
+    if (IsKeyPressed(KEY_K)) {
+        for (int i = MAX_ENTITIES - 1; i >= 0; i--) {
+            Entity *e = &g.entities.items[i];
+            if (e->active && e->type != ENT_PLAYER) { entity_kill(&g.entities, i); break; }
+        }
+    }
+    /* test: N spawns a grunt near the player */
+    if (IsKeyPressed(KEY_N) && player) {
+        entity_spawn(&g.entities, ENT_GRUNT,
+                     Vector2Add(player->m.pos, (Vector2){ 80, 0 }));
+    }
+
+    if (player) {
+        g.cam_prev = g.cam;
+        g.cam = Vector2Lerp(g.cam, player->m.pos, CAM_FOLLOW);
+    }
 }
 
 static float view_scale(void)
@@ -92,12 +114,23 @@ static float view_scale(void)
                  GetScreenHeight() / (float)VIEW_H);
 }
 
+static Color entity_color(const Entity *e)
+{
+    switch (e->type) {
+    case ENT_PLAYER: return e->flash > 0 ? YELLOW : SKYBLUE;
+    case ENT_GRUNT:  return MAROON;
+    case ENT_GHOST:  return (Color){ 200, 200, 255, 180 };
+    default:         return MAGENTA;
+    }
+}
+
 void game_draw(float alpha)
 {
     float scale = view_scale();
 
+    g.scale = scale;
+
     Vector2 c = Vector2Lerp(g.cam_prev, g.cam, alpha);
-    /* snap camera to whole SCREEN pixels: avoids tile seams, still smooth */
     c.x = floorf(c.x * scale) / scale;
     c.y = floorf(c.y * scale) / scale;
 
@@ -108,31 +141,19 @@ void game_draw(float alpha)
 
     BeginMode2D(cam);
 
-        /* world */
-        int grid_size = 16;
-        for (int y = 0; y < WORLD_H; y += grid_size)
-            for (int x = 0; x < WORLD_W; x += grid_size)
-                if (((x / grid_size) + (y / grid_size)) % 2 == 0)
-                    DrawRectangle(x, y, grid_size, grid_size, (Color){ 40, 40, 60, 255 });
-        DrawRectangleLines(0, 0, WORLD_W, WORLD_H, RED);
+        render_world(&g,alpha);
 
-        /* actors, float positions */
-        for (int i = 0; i < MAX_ENEMIES; i++) {
-            Enemy *e = &g.enemies[i];
+        for (int i = 0; i < MAX_ENTITIES; i++) {
+            Entity *e = &g.entities.items[i];
             if (!e->active) continue;
             Vector2 p = mover_lerp(&e->m, alpha);
-            DrawRectangleV((Vector2){ p.x - e->size/2, p.y - e->size/2 },
-                           (Vector2){ e->size, e->size }, MAROON);
+            DrawRectangleV((Vector2){ p.x - e->size / 2, p.y - e->size / 2 },
+                           (Vector2){ e->size, e->size }, entity_color(e));
         }
 
-        Player *pl = &g.player;
-        Vector2 p = mover_lerp(&pl->m, alpha);
-        DrawRectangleV((Vector2){ p.x - pl->size/2, p.y - pl->size/2 },
-                       (Vector2){ pl->size, pl->size },
-                       pl->flash > 0 ? YELLOW : SKYBLUE);
     EndMode2D();
 
-    /* letterbox: black bars outside the 320x180 view */
+    /* letterbox */
     float sw = (float)GetScreenWidth(), sh = (float)GetScreenHeight();
     float vw = VIEW_W * scale, vh = VIEW_H * scale;
     float ox = (sw - vw) / 2, oy = (sh - vh) / 2;
@@ -144,8 +165,8 @@ void game_draw(float alpha)
 
 void game_draw_hud(void)
 {
-    DrawText(TextFormat("one render  vel %.2f %.2f",
-                        g.player.m.vel.x, g.player.m.vel.y),
+    DrawText(TextFormat("entities %d / %d   N spawn  K kill",
+                        g.entities.active_count, MAX_ENTITIES),
              20, 40, 20, RAYWHITE);
 }
 
