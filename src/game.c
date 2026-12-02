@@ -9,6 +9,7 @@
 #include "core/game_state.h"
 #include "core/render_system.h"
 #include "core/context.h"
+#include "editor/editor.h"
 
 #define CAM_FOLLOW 0.12f
 
@@ -16,6 +17,7 @@
 #define WORLD_H 100
 
 static GameState g;
+
 
 static void clamp_mover(Map *map, Mover *m, float half)
 {
@@ -36,9 +38,16 @@ void game_init(void)
     // load map (level start)
     // map_load(&g.level.map,TextFormat("%s/maps/level1.txt",RESOURCES_PATH));
     // Vector2 player_start = map_player_start(&g.level.map);
-    level_load(&g.level,TextFormat("%s/maps/level1.txt",RESOURCES_PATH));
+    // level_load(&g.level,TextFormat("%s/maps/level1.txt",RESOURCES_PATH));
+    level_load(&g.level,TextFormat("%smaps/level1.map", RESOURCES_PATH));
 
+    // player setup -----
     g.player_id = entity_spawn(&g.entities, ENT_PLAYER, (Vector2){ g.level.player_start.x, g.level.player_start.y});
+    Entity *e = entity_get(&g.entities,0);
+    e->sprite.asset_texture_index = 2;
+    e->sprite.texture_index = 0;
+    e->sprite.texture_index_base = 0;
+    // ------------------
 
     // entity_spawn(&g.entities, ENT_GRUNT, (Vector2){ 120, 120 });
     // entity_spawn(&g.entities, ENT_GRUNT, (Vector2){ 320, 260 });
@@ -54,8 +63,8 @@ static void update_player(Entity *e, float dt)
 {
     mover_steer(&e->m, input_move_dir());
 
-    if (e->flash > 0) e->flash -= dt;
-    if (input_pressed(ACTION_FIRE)) e->flash = 0.1f;
+    // if (e->flash > 0) e->flash -= dt;
+    // if (input_pressed(ACTION_FIRE)) e->flash = 0.1f;
 }
 
 static void update_chaser(Entity *e, const Entity *target)
@@ -117,7 +126,7 @@ static float view_scale(void)
 static Color entity_color(const Entity *e)
 {
     switch (e->type) {
-    case ENT_PLAYER: return e->flash > 0 ? YELLOW : SKYBLUE;
+    case ENT_PLAYER: return SKYBLUE;
     case ENT_GRUNT:  return MAROON;
     case ENT_GHOST:  return (Color){ 200, 200, 255, 180 };
     default:         return MAGENTA;
@@ -141,15 +150,9 @@ void game_draw(float alpha)
 
     BeginMode2D(cam);
 
-        render_world(&g,alpha);
+        render_world(&g,&cam,alpha);
 
-        for (int i = 0; i < MAX_ENTITIES; i++) {
-            Entity *e = &g.entities.items[i];
-            if (!e->active) continue;
-            Vector2 p = mover_lerp(&e->m, alpha);
-            DrawRectangleV((Vector2){ p.x - e->size / 2, p.y - e->size / 2 },
-                           (Vector2){ e->size, e->size }, entity_color(e));
-        }
+        render_entities(&g,&cam, alpha);
 
     EndMode2D();
 
@@ -169,5 +172,7 @@ void game_draw_hud(void)
                         g.entities.active_count, MAX_ENTITIES),
              20, 40, 20, RAYWHITE);
 }
+
+Level *game_level(void) { return &g.level; }
 
 void game_shutdown(void) {}

@@ -2,6 +2,11 @@
 #include "game.h"
 #include "core/time.h"
 #include "core/input.h"
+#include "editor/editor.h"
+
+
+static bool   editing = false;
+static Editor editor;
 
 int main(void)
 {
@@ -21,16 +26,32 @@ int main(void)
 
         input_update(vm);
         time_begin_frame();
-        while (time_step()) {
-            game_update(FIXED_DT);
-            input_end_step();
+
+        /* in the loop, before the fixed-step update */
+        if (IsKeyPressed(KEY_F1)) {
+            editing = !editing;
+            if (editing) editor_init(&editor, &game_level()->map);
         }
+        if (editing) {
+            editor_update(&editor,&game_level()->map);
+        } else {
+            /* your existing accumulator / game_update loop */
+            while (time_step()) {
+                game_update(FIXED_DT);
+                input_end_step();
+            }
+        }
+
         float alpha = time_alpha();
 
         BeginDrawing();
             ClearBackground(BLACK);
-            game_draw(alpha);
-            game_draw_hud();
+
+            if (editing) editor_draw(&editor, &game_level()->map);
+            else       { game_draw(alpha); game_draw_hud(); }
+
+            // game_draw(alpha);
+            // game_draw_hud();
             DrawFPS(10, 10);
         EndDrawing();
     }

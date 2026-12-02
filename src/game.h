@@ -1,6 +1,7 @@
 #ifndef GAME_H
 #define GAME_H
 
+#include "game/level.h"
 
 // #define GAME_WIDTH  1280
 // #define GAME_HEIGHT 720
@@ -22,5 +23,7 @@ void game_update(float dt);
 void game_draw(float alpha);
 void game_draw_hud(void);
 void game_shutdown(void);
+
+Level *game_level(void);
 
 #endif // GAME_H

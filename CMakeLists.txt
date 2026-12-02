@@ -25,6 +25,8 @@ add_executable("${CMAKE_PROJECT_NAME}" src/main.c
     src/core/context.h src/core/context.c
     src/core/render_system.h src/core/render_system.c
     src/core/game_state.h
+    src/game/player.h src/game/player.c
+    src/editor/editor.h src/editor/editor.c
 
 )
 # add_executable("${CMAKE_PROJECT_NAME}" src/main.c

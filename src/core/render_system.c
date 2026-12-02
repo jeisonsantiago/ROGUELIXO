@@ -3,18 +3,51 @@
 // #define WORLD_W 2000
 // #define WORLD_H 2000
 
-void render_world(GameState *game_state, float alpha){
+#include "render_system.h"
+#include "context.h"
+#include "entity.h"
 
-    int view_w =  320 * 16;
-    int view_h =  180 * 16;
+/* world pixels currently visible through this camera */
+static Rectangle camera_view(Camera2D *cam)
+{
+    Vector2 tl = GetScreenToWorld2D((Vector2){ 0, 0 }, *cam);
+    Vector2 br = GetScreenToWorld2D(
+        (Vector2){ (float)GetScreenWidth(), (float)GetScreenHeight() }, *cam);
 
+    return (Rectangle){ tl.x, tl.y, br.x - tl.x, br.y - tl.y };
+}
 
+void render_world(GameState *game_state, Camera2D *camera, float alpha)
+{
+    map_draw(&game_state->level.map,
+             context()->assets.world.texture,
+             camera_view(camera));
+}
 
-    map_draw(&game_state->level.map,context()->assets.world.texture,(Rectangle){0,0,view_w,view_h});
+void render_entities(GameState *game_state, Camera2D *camera, float alpha){
 
-    // for (int y = 0; y < WORLD_H; y += 32)
-    //     for (int x = 0; x < WORLD_W; x += 32)
-    //         if (((x / 32) + (y / 32)) % 2 == 0)
-    //             DrawRectangle(x, y, 32, 32, (Color){ 40, 40, 60, 255 });
-    // DrawRectangleLines(0, 0, WORLD_W, WORLD_H, RED);
+    AssetManager *asset = &context()->assets;
+
+    for (int i = 0; i < MAX_ENTITIES; i++) {
+        Entity *e = &game_state->entities.items[i];
+        if (!e->active) continue;
+
+        if(e->m.vel.x > 0){
+            e->sprite.face_right = false;
+        }else if(e->m.vel.x < 0){
+            e->sprite.face_right = true;
+        }
+
+        TextureAsset *txasset = &asset->texture_assets[e->sprite.asset_texture_index];
+        Rectangle src = asset_manager_get_texture_rect_by_index(e->sprite.texture_index,txasset);
+
+        src.width *= (e->sprite.face_right)?-1:1;
+
+        Vector2 p = mover_lerp(&e->m, alpha);
+
+        Rectangle dest = (Rectangle){ p.x - e->size / 2, p.y - e->size / 2 , e->size, e->size };
+        // DrawRectangleV((Vector2){ p.x - e->size / 2, p.y - e->size / 2 },
+        //                (Vector2){ e->size, e->size }, WHITE);
+        DrawTexturePro(txasset->texture,src,dest,(Vector2){0},0,WHITE);
+    }
 }

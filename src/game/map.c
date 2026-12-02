@@ -2,6 +2,36 @@
 #include <stdio.h>
 #include <string.h>
 
+static const char SPAWN_CHAR[SPAWN_COUNT] = { 'P', 'g', 'h' };
+
+static int spawn_from_char(char c)
+{
+    for (int i = 0; i < SPAWN_COUNT; i++)
+        if (SPAWN_CHAR[i] == c) return i;
+    return -1;
+}
+
+/* SPAWNS is optional, so old files with no section still load */
+static bool read_spawns(FILE *f, Map *out)
+{
+    char word[16];
+    int n;
+    out->spawn_count = 0;
+    if (fscanf(f, "%15s", word) != 1) return true;        /* end of file: no spawns */
+    if (strcmp(word, "SPAWNS") != 0)  return false;
+    if (fscanf(f, "%d", &n) != 1 || n < 0 || n > MAX_SPAWNS) return false;
+    for (int i = 0; i < n; i++) {
+        char c;
+        int x, y;
+        if (fscanf(f, " %c %d %d", &c, &x, &y) != 3) return false;
+        int t = spawn_from_char(c);
+        if (t < 0 || !map_in_bounds(out, x, y)) return false;
+        out->spawns[i] = (Spawn){ (uint8_t)t, (int16_t)x, (int16_t)y };
+    }
+    out->spawn_count = n;
+    return true;
+}
+
 /* placeholder tileset ids, change to match your sheet */
 enum { T_EMPTY = 0, T_FLOOR = 64, T_WALL = 2, T_DOOR = 13, T_EXIT = 12 };
 
@@ -32,6 +62,8 @@ bool map_load(Map *m, const char *path) {
     }
     fclose(f);
     TraceLog(LOG_INFO, "map: %s %dx%d", path, m->w, m->h);
+    TraceLog(LOG_INFO, "spawns: %d", m->spawn_count);
+    int aa = 1;
     return true;
 }
 
@@ -76,15 +108,22 @@ void map_draw(const Map *m, Texture2D tileset, Rectangle view) {
 }
 Vector2 map_player_start(const Map *m)
 {
-    for (int l = 0; l < LAYER_COUNT; l++){
-        for (int y = 0; y < m->h; ++y) {
-            for (int x = 0; x < m->w; ++x) {
-                if(m->tiles[l][y][x] == T_DOOR){
-                    return (Vector2){x * TILE_SIZE,y * TILE_SIZE};
-                }
-            }
+    for (int i = 0; i < m->spawn_count; ++i) {
+        const Spawn *sp = &m->spawns[i];
+        if(sp->type == SPAWN_PLAYER){
+            return (Vector2){sp->x * TILE_SIZE,sp->y * TILE_SIZE};
         }
     }
+
+    // for (int l = 0; l < LAYER_COUNT; l++){
+    //     for (int y = 0; y < m->h; ++y) {
+    //         for (int x = 0; x < m->w; ++x) {
+    //             if(m->tiles[l][y][x] == T_DOOR){
+    //                 return (Vector2){x * TILE_SIZE,y * TILE_SIZE};
+    //             }
+    //         }
+    //     }
+    // }
 
     return (Vector2){-1,-1};
 }
@@ -106,10 +145,11 @@ void map_move(const Map *map, Mover *m, float size)
 {
     float h = size * 0.5f;   /* half-size; pos is the center */
     m->prev = m->pos;        /* same as mover_move, for the alpha lerp */
+
     /* --- X axis --- */
     m->pos.x += m->vel.x;
     if (aabb_hits_solid(map, m->pos.x - h, m->pos.y - h,
-                              m->pos.x + h, m->pos.y + h)) {
+                        m->pos.x + h, m->pos.y + h)) {
         if (m->vel.x > 0.0f) {
             /* moving right: the right edge is inside a solid tile.
              * Snap that edge to the tile's left side. */
@@ -125,7 +165,7 @@ void map_move(const Map *map, Mover *m, float size)
     /* --- Y axis, using the already-resolved X --- */
     m->pos.y += m->vel.y;
     if (aabb_hits_solid(map, m->pos.x - h, m->pos.y - h,
-                              m->pos.x + h, m->pos.y + h)) {
+                        m->pos.x + h, m->pos.y + h)) {
         if (m->vel.y > 0.0f) {
             int ty = (int)floorf((m->pos.y + h) / (float)TILE_SIZE);
             m->pos.y = (float)ty * (float)TILE_SIZE - h;
@@ -136,3 +176,103 @@ void map_move(const Map *map, Mover *m, float size)
         m->vel.y = 0.0f;
     }
 }
+
+
+//------------------------
+
+/* read "NAME" then h*w numbers into one u16 layer */
+static bool read_layer(FILE *f, const char *name, int w, int h, uint16_t g[MAP_MAX_H][MAP_MAX_W])
+{
+    char word[16];
+    if (fscanf(f, "%15s", word) != 1 || strcmp(word, name) != 0) return false;
+    for (int y = 0; y < h; y++)
+        for (int x = 0; x < w; x++) {
+            unsigned v;
+            if (fscanf(f, "%u", &v) != 1) return false;
+            g[y][x] = (uint16_t)v;
+        }
+    return true;
+}
+
+/* same, for the u8 flags */
+static bool read_flags(FILE *f, int w, int h, uint8_t g[MAP_MAX_H][MAP_MAX_W])
+{
+    char word[16];
+    if (fscanf(f, "%15s", word) != 1 || strcmp(word, "FLAGS") != 0) return false;
+    for (int y = 0; y < h; y++)
+        for (int x = 0; x < w; x++) {
+            unsigned v;
+            if (fscanf(f, "%u", &v) != 1) return false;
+            g[y][x] = (uint8_t)v;
+        }
+    return true;
+}
+
+/* parse the whole file into out; false on the first problem */
+static bool read_map(FILE *f, Map *out)
+{
+    char magic[16];
+    int version, w, h;
+    if (fscanf(f, "%15s %d", magic, &version) != 2) return false;
+    if (strcmp(magic, "GAUNT") != 0 || version != 1)  return false;
+    if (fscanf(f, "%d %d", &w, &h) != 2)             return false;
+    if (w < 1 || h < 1 || w > MAP_MAX_W || h > MAP_MAX_H) return false;
+    out->w = w;
+    out->h = h;
+    if (!read_layer(f, "GROUND", w, h, out->tiles[LAYER_GROUND])) return false;
+    if (!read_layer(f, "WALLS",  w, h, out->tiles[LAYER_WALLS]))  return false;
+    if (!read_layer(f, "DECORATION",  w, h, out->tiles[LAYER_DECORATION]))  return false;
+    if (!read_flags(f, w, h, out->flags))                         return false;
+    if (!read_spawns(f, out)) return false;
+
+    return true;
+}
+bool map_load_file(Map *m, const char *path)
+{
+    FILE *f = fopen(path, "r");
+    if (!f) return false;
+    static Map out;          /* static: a Map is ~80 KB, too big for the stack */
+    out = (Map){0};
+    bool ok = read_map(f, &out);
+    fclose(f);               /* closed in one place, whatever happened */
+    if (ok) *m = out;        /* only replace the map if the whole file was good */
+    return ok;
+}
+
+/* write one layer as h lines of w numbers */
+static void write_grid_u16(FILE *f, const Map *m, uint16_t g[MAP_MAX_H][MAP_MAX_W])
+{
+    for (int y = 0; y < m->h; y++) {
+        for (int x = 0; x < m->w; x++)
+            fprintf(f, x ? " %u" : "%u", (unsigned)g[y][x]);
+        fputc('\n', f);
+    }
+}
+
+bool map_save(const Map *m, const char *path)
+{
+    FILE *f = fopen(path, "w");
+    if (!f) return false;
+    fprintf(f, "GAUNT 1\n%d %d\n", m->w, m->h);
+    fprintf(f, "GROUND\n");
+    write_grid_u16(f, m, (uint16_t (*)[MAP_MAX_W])m->tiles[LAYER_GROUND]);
+    fprintf(f, "WALLS\n");
+    write_grid_u16(f, m, (uint16_t (*)[MAP_MAX_W])m->tiles[LAYER_WALLS]);
+    fprintf(f, "DECORATION\n");
+    write_grid_u16(f, m, (uint16_t (*)[MAP_MAX_W])m->tiles[LAYER_DECORATION]);
+    fprintf(f, "FLAGS\n");
+    for (int y = 0; y < m->h; y++) {
+        for (int x = 0; x < m->w; x++)
+            fprintf(f, x ? " %u" : "%u", (unsigned)m->flags[y][x]);
+        fputc('\n', f);
+    }
+    fprintf(f, "SPAWNS %d\n", m->spawn_count);
+    for (int i = 0; i < m->spawn_count; i++) {
+        const Spawn *s = &m->spawns[i];
+        fprintf(f, "%c %d %d\n", SPAWN_CHAR[s->type], s->x, s->y);
+    }
+
+    fclose(f);
+    return true;
+}
+

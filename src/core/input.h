@@ -15,6 +15,7 @@ bool    input_pressed(Action a);
 Vector2 input_move_dir(void);                /* normalized, 8 directions */
 Vector2 input_move_dir_raw(void);            /* not normalized, 8 directions */
 Vector2 input_mouse(void);                   /* in game coords */
+Vector2 input_mouse_world(Camera2D cam); /* world pixels, for the map and editor */
 
 
 #endif // INPUT_H

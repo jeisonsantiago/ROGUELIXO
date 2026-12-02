@@ -13,13 +13,22 @@ typedef enum {
     ENT_TYPE_COUNT
 } EntityType;
 
+typedef struct SpriteComponent{
+    int asset_texture_index;    // which texture tileset
+    int texture_index;          // which index from texture
+    int texture_index_base;     // the first tile in the character tileset
+    bool face_right;
+}SpriteComponent;
+
 typedef struct Entity{
     EntityType type;
     bool  active;
     Mover m;
     float size;
     int   hp;
-    float flash;
+
+    // components
+    SpriteComponent sprite;
 } Entity;
 
 typedef struct EntityPool{
@@ -33,5 +42,6 @@ void    entity_pool_init(EntityPool *p);
 int     entity_spawn(EntityPool *p, EntityType type, Vector2 pos); /* index or -1 */
 void    entity_kill(EntityPool *p, int i);
 Entity *entity_get(EntityPool *p, int i); /* NULL if not active */
+// void    entity_update(EntityPool *p, int i); /* NULL if not active */
 
 #endif
