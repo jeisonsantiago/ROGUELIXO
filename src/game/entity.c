@@ -1,16 +1,5 @@
 #include "game/entity.h"
-
-/* per-type defaults: one table instead of classes */
-typedef struct {
-    float size, speed, accel, friction;
-    int   hp;
-} EntityDef;
-
-static const EntityDef defs[ENT_TYPE_COUNT] = {
-    [ENT_PLAYER] = { 12, 0.8f, 0.25f, 0.05f, 100 },
-    [ENT_GRUNT]  = { 12, 0.5f, 0.05f, 0.05f, 3   },
-    [ENT_GHOST]  = { 12, 0.3f, 0.30f, 0.30f, 1   },
-};
+#include "game_definitions.h"
 
 void entity_pool_init(EntityPool *p)
 {
@@ -18,6 +7,16 @@ void entity_pool_init(EntityPool *p)
     /* push in reverse so index 0 is handed out first */
     for (int i = MAX_ENTITIES - 1; i >= 0; i--)
         p->free_list[p->free_count++] = i;
+}
+
+void entity_pool_clear(EntityPool *p)
+{
+    // p->free_list = 0;
+    p->free_count = 0;
+    for (int i = MAX_ENTITIES - 1; i >= 0; i--) {
+        p->items[i].active = false;
+        p->free_list[p->free_count++] = i;   /* push in reverse so slot 0 comes out first */
+    }
 }
 
 int entity_spawn(EntityPool *p, EntityType type, Vector2 pos)

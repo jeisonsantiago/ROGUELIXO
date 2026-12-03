@@ -25,4 +25,5 @@ bool level_load(Level *self, const char *map_path);
 
 Vector2 level_get_player_start_position(Level *self);
 
+
 #endif // LEVEL_H

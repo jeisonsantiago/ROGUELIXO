@@ -10,24 +10,94 @@
 #include "core/render_system.h"
 #include "core/context.h"
 #include "editor/editor.h"
+#include "game/entity.h"
+#include "core/time.h"
+#include "game/game_definitions.h"
 
 #define CAM_FOLLOW 0.12f
 
 #define WORLD_W 100
 #define WORLD_H 100
 
+#define FIRE_COOLDOWN   0.20f   /* 5 shots per second */
+#define PROJ_LIFETIME   1.50f   /* seconds */
+
 static GameState g;
 
+static bool overlap(const Entity *a, const Entity *b)
+{
+    float r = (a->size + b->size) * 0.5f;
+    return fabsf(a->m.pos.x - b->m.pos.x) < r &&
+            fabsf(a->m.pos.y - b->m.pos.y) < r;
+}
+
+/* returns true if the shot hit something (and was used up) */
+static bool projectile_hit(Entity *shot)
+{
+    for (int j = 0; j < MAX_ENTITIES; j++) {
+        Entity *t = &g.entities.items[j];
+        if (!t->active) continue;
+        if (t->type != ENT_GRUNT && t->type != ENT_GHOST) continue;
+        if (!overlap(shot, t)) continue;
+
+        t->hp -= 1;
+        if (t->hp <= 0) entity_kill(&g.entities, j);
+        return true;
+    }
+    return false;
+}
+
+static Vector2 tile_center(int tx, int ty)
+{
+    return (Vector2){ tx * TILE_SIZE + TILE_SIZE * 0.5f,
+                ty * TILE_SIZE + TILE_SIZE * 0.5f };
+}
 
 static void clamp_mover(Map *map, Mover *m, float half)
 {
-    float world_w = map->w * 16;
-    float world_h = map->h * 16;
+    float world_w = map->w * TILE_SIZE;
+    float world_h = map->h * TILE_SIZE;
 
     if (m->pos.x < half)           { m->pos.x = half;           m->vel.x = 0; }
     if (m->pos.x > world_w - half) { m->pos.x = world_w - half; m->vel.x = 0; }
     if (m->pos.y < half)           { m->pos.y = half;           m->vel.y = 0; }
     if (m->pos.y > world_h - half) { m->pos.y = world_h - half; m->vel.y = 0; }
+}
+
+static void set_sprite(int id, int sheet, int tile)
+{
+    Entity *e = entity_get(&g.entities, id);
+    if (!e) return;
+    e->sprite.asset_texture_index = sheet;
+    e->sprite.texture_index       = tile;
+    e->sprite.texture_index_base  = tile;
+}
+
+/* create entities from the map's spawn list */
+static void spawn_from_map(const Map *m)
+{
+    for (int i = 0; i < m->spawn_count; i++) {
+        const Spawn *s = &m->spawns[i];
+        Vector2 p = tile_center(s->x, s->y);
+        switch (s->type) {
+        case SPAWN_PLAYER:{
+            g.player_id = entity_spawn(&g.entities, ENT_PLAYER, p);
+            set_sprite(g.player_id,2,0);
+
+            break;
+        }
+        case SPAWN_GRUNT:{
+            int grunt_id = entity_spawn(&g.entities, ENT_GRUNT, p);
+            set_sprite(grunt_id,2,5);
+            break;
+        }
+        case SPAWN_GHOST:
+            entity_spawn(&g.entities, ENT_GHOST, p);
+            break;
+        default:
+            break;
+        }
+    }
 }
 
 void game_init(void)
@@ -41,12 +111,15 @@ void game_init(void)
     // level_load(&g.level,TextFormat("%s/maps/level1.txt",RESOURCES_PATH));
     level_load(&g.level,TextFormat("%smaps/level1.map", RESOURCES_PATH));
 
+    //
+    spawn_from_map(&g.level.map);
+
     // player setup -----
-    g.player_id = entity_spawn(&g.entities, ENT_PLAYER, (Vector2){ g.level.player_start.x, g.level.player_start.y});
-    Entity *e = entity_get(&g.entities,0);
-    e->sprite.asset_texture_index = 2;
-    e->sprite.texture_index = 0;
-    e->sprite.texture_index_base = 0;
+    // g.player_id = entity_spawn(&g.entities, ENT_PLAYER, (Vector2){ g.level.player_start.x, g.level.player_start.y});
+    // Entity *e = entity_get(&g.entities,0);
+    // e->sprite.asset_texture_index = 2;
+    // e->sprite.texture_index = 0;
+    // e->sprite.texture_index_base = 0;
     // ------------------
 
     // entity_spawn(&g.entities, ENT_GRUNT, (Vector2){ 120, 120 });
@@ -59,9 +132,67 @@ void game_init(void)
     asset_manager_load_all(&context()->assets);
 }
 
+/* spawn a shot just in front of the shooter, moving along its facing */
+static void fire_projectile(const Entity *shooter)
+{
+    Vector2 f = shooter->facing;
+    Vector2 p = { shooter->m.pos.x + f.x * 8.0f,
+                  shooter->m.pos.y + f.y * 8.0f };
+
+    int id = entity_spawn(&g.entities, ENT_PROJECTILE, p);
+    if (id < 0) return;                       /* pool full */
+
+    Entity *b = entity_get(&g.entities, id);
+    float speed = defs[ENT_PROJECTILE].speed;
+    b->m.vel  = (Vector2){ f.x * speed, f.y * speed };
+    b->life = PROJ_LIFETIME;
+    /* set its sprite here, like set_sprite(id, sheet, tile) */
+}
+
+/* move a mover by a fixed offset, with wall collision */
+static void nudge(const Map *map, Mover *m, float size, Vector2 offset)
+{
+    Vector2 saved = m->vel;
+    m->vel = Vector2Scale(offset, 0.005f / FIXED_DT);   /* so vel * dt == offset */
+    map_move(map, m, size);
+    m->vel = saved;
+}
+
+/* push overlapping enemies apart a little each step */
+static void separate_enemies(void)
+{
+    for (int i = 0; i < MAX_ENTITIES; i++) {
+        Entity *a = &g.entities.items[i];
+        if (!a->active || (a->type != ENT_GRUNT && a->type != ENT_GHOST)) continue;
+
+        for (int j = i + 1; j < MAX_ENTITIES; j++) {
+            Entity *b = &g.entities.items[j];
+            if (!b->active || (b->type != ENT_GRUNT && b->type != ENT_GHOST)) continue;
+            if (!overlap(a, b)) continue;
+
+            Vector2 d = Vector2Subtract(b->m.pos, a->m.pos);
+            float len = Vector2Length(d);
+            Vector2 n = len > 0.01f ? Vector2Scale(d, 1.0f / len) : (Vector2){1, 0};
+            Vector2 push = Vector2Scale(n, 0.5f);          /* half a pixel each per step */
+
+            nudge(&g.level.map, &a->m, a->size,Vector2Negate(push)); /* go through collision so  */
+            nudge(&g.level.map, &b->m, a->size,push);                /* nobody gets pushed into a wall */
+        }
+    }
+}
+
 static void update_player(Entity *e, float dt)
 {
     mover_steer(&e->m, input_move_dir());
+
+    Vector2 dir = input_move_dir();          /* or whatever your update already calls */
+    if (dir.x != 0 || dir.y != 0) e->facing = dir; /* dir is your normalized input */
+    if (e->cooldown > 0) e->cooldown -= FIXED_DT;
+
+    if (IsKeyDown(KEY_SPACE) && e->cooldown <= 0) {   /* or your input action, e.g. input_down(ACTION_FIRE) */
+        fire_projectile(e);
+        e->cooldown = FIRE_COOLDOWN;
+    }
 
     // if (e->flash > 0) e->flash -= dt;
     // if (input_pressed(ACTION_FIRE)) e->flash = 0.1f;
@@ -85,11 +216,30 @@ void game_update(float dt)
         switch (e->type) {
         case ENT_PLAYER: update_player(e, dt); break;
         case ENT_GRUNT:
-        case ENT_GHOST:  if (player) update_chaser(e, player); break;
+        case ENT_GHOST:  {
+            if (player) update_chaser(e, player);
+            separate_enemies();
+            break;
+        }
+        case ENT_PROJECTILE:{
+            e->m.prev = e->m.pos;
+            e->m.pos.x += e->m.vel.x * FIXED_DT;
+            e->m.pos.y += e->m.vel.y * FIXED_DT;
+
+            e->life -= FIXED_DT;
+            if (
+                    e->life <= 0 ||
+                    map_solid_at(&g.level.map, e->m.pos.x, e->m.pos.y) ||
+                    projectile_hit(e)){
+
+                entity_kill(&g.entities, i);       /* your despawn function, i = slot index */
+            }
+            break;
+        }
         default: break;
         }
 
-        if (e->type == ENT_GHOST)
+        if (e->type == ENT_GHOST || e->type == ENT_PROJECTILE)
             mover_move(&e->m);                    /* ghosts walk through walls, Gauntlet-style */
         else
             map_move(&g.level.map, &e->m, e->size);
@@ -149,11 +299,8 @@ void game_draw(float alpha)
     cam.zoom   = scale;
 
     BeginMode2D(cam);
-
-        render_world(&g,&cam,alpha);
-
-        render_entities(&g,&cam, alpha);
-
+    render_world(&g,&cam,alpha);
+    render_entities(&g,&cam, alpha);
     EndMode2D();
 
     /* letterbox */
@@ -176,3 +323,13 @@ void game_draw_hud(void)
 Level *game_level(void) { return &g.level; }
 
 void game_shutdown(void) {}
+
+/* clear every entity and respawn from the map's spawn list */
+void game_restart_level()
+{
+    entity_pool_clear(&g.entities);   /* use your real clear/init function */
+    g.player_id = -1;
+    spawn_from_map(&g.level.map);
+    if (g.player_id < 0)
+        TraceLog(LOG_WARNING, "map has no P spawn");
+}

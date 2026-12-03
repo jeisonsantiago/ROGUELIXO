@@ -11,6 +11,9 @@ typedef struct {
     int  layer;   /* LAYER_GROUND or LAYER_WALLS */
     int  tile;    /* tileset id to paint, 0 = empty */
     bool palette_open;
+
+    bool spawn_mode;
+    int  spawn_type;   /* SpawnType */
 } Editor;
 
 void editor_init(Editor *ed, const Map *map);

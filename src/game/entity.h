@@ -10,6 +10,7 @@ typedef enum {
     ENT_PLAYER,
     ENT_GRUNT,
     ENT_GHOST,
+    ENT_PROJECTILE,
     ENT_TYPE_COUNT
 } EntityType;
 
@@ -29,6 +30,11 @@ typedef struct Entity{
 
     // components
     SpriteComponent sprite;
+
+    // projectile specifics (or not)
+    Vector2 facing;     /* last move direction, normalized; player starts facing down {0,1} */
+    float   cooldown;   /* seconds until the player can fire again */
+    float   life;       /* seconds left before a projectile dies */
 } Entity;
 
 typedef struct EntityPool{
@@ -39,6 +45,7 @@ typedef struct EntityPool{
 } EntityPool;
 
 void    entity_pool_init(EntityPool *p);
+void    entity_pool_clear(EntityPool *p);
 int     entity_spawn(EntityPool *p, EntityType type, Vector2 pos); /* index or -1 */
 void    entity_kill(EntityPool *p, int i);
 Entity *entity_get(EntityPool *p, int i); /* NULL if not active */

@@ -276,3 +276,42 @@ bool map_save(const Map *m, const char *path)
     return true;
 }
 
+// spawns
+
+/* index of the spawn at x,y, or -1 */
+int map_find_spawn(const Map *m, int x, int y)
+{
+    for (int i = 0; i < m->spawn_count; i++)
+        if (m->spawns[i].x == x && m->spawns[i].y == y) return i;
+    return -1;
+}
+void map_remove_spawn(Map *m, int i)
+{
+    if (i < 0 || i >= m->spawn_count) return;
+    m->spawns[i] = m->spawns[m->spawn_count - 1];   /* swap with last, order doesn't matter */
+    m->spawn_count--;
+}
+/* one spawn per cell, only one player */
+bool map_add_spawn(Map *m, int type, int x, int y)
+{
+    if (type == SPAWN_PLAYER) {
+        for (int i = 0; i < m->spawn_count; i++)
+            if (m->spawns[i].type == SPAWN_PLAYER) { map_remove_spawn(m, i); break; }
+    }
+    int i = map_find_spawn(m, x, y);
+    if (i < 0) {
+        if (m->spawn_count >= MAX_SPAWNS) return false;
+        i = m->spawn_count++;
+    }
+    m->spawns[i] = (Spawn){ (uint8_t)type, (int16_t)x, (int16_t)y };
+    return true;
+}
+
+/* true if the world point is inside a solid tile (out of bounds counts as solid) */
+bool map_solid_at(const Map *m, float wx, float wy)
+{
+    int tx = (int)floorf(wx / TILE_SIZE);
+    int ty = (int)floorf(wy / TILE_SIZE);
+    if (!map_in_bounds(m, tx, ty)) return true;
+    return (m->flags[ty][tx] & TF_SOLID) != 0;
+}

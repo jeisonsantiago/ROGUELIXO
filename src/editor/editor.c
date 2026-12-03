@@ -9,6 +9,9 @@
 #define PAL_Y     60
 #define PAL_SCALE 2     /* 16px tiles drawn 32px */
 
+static const Color SPAWN_COL[SPAWN_COUNT] = { GREEN, RED, SKYBLUE };
+static const char *SPAWN_TXT[SPAWN_COUNT] = { "P", "g", "h" };
+
 /* screen rect of the palette = whole tileset texture, scaled */
 static Rectangle palette_rect(void)
 {
@@ -93,11 +96,26 @@ void editor_update(Editor *ed, Map *map)
     if (IsKeyPressed(KEY_THREE)) ed->layer = LAYER_DECORATION;
     if (IsKeyPressed(KEY_TAB)) ed->palette_open = !ed->palette_open;
 
-
-
     /* palette uses SCREEN mouse, not world mouse */
     Vector2 sm = GetMousePosition();
     bool over_palette = ed->palette_open && CheckCollisionPointRec(sm, palette_rect());
+
+
+    // spawn
+    if (IsKeyPressed(KEY_FOUR)) ed->spawn_mode = !ed->spawn_mode;
+    if (IsKeyPressed(KEY_ONE) || IsKeyPressed(KEY_TWO) || IsKeyPressed(KEY_THREE))
+        ed->spawn_mode = false;                       /* picking a layer leaves spawn mode */
+    if (ed->spawn_mode) {
+        if (IsKeyPressed(KEY_Q)) ed->spawn_type = (ed->spawn_type + SPAWN_COUNT - 1) % SPAWN_COUNT;
+        if (IsKeyPressed(KEY_E)) ed->spawn_type = (ed->spawn_type + 1) % SPAWN_COUNT;
+        if (ed->hover_ok) {
+            if (IsMouseButtonPressed(MOUSE_BUTTON_LEFT))
+                map_add_spawn(map, ed->spawn_type, ed->hover_x, ed->hover_y);
+            if (IsMouseButtonPressed(MOUSE_BUTTON_RIGHT))
+                map_remove_spawn(map, map_find_spawn(map, ed->hover_x, ed->hover_y));
+        }
+        return;   /* don't paint tiles in spawn mode */
+    }
 
     if (ed->hover_ok && !ed->palette_open) {
         /* Down, not Pressed, so dragging paints a line of tiles */
@@ -135,6 +153,15 @@ void editor_draw(Editor *ed, Map *map)
         DrawRectangleLinesEx(r, 1.0f / ed->cam.zoom, WHITE);
     }
 
+
+    for (int i = 0; i < map->spawn_count; i++) {
+        const Spawn *s = &map->spawns[i];
+        Rectangle r = { s->x * TILE_SIZE + 2, s->y * TILE_SIZE + 2, TILE_SIZE - 4, TILE_SIZE - 4 };
+        DrawRectangleLinesEx(r, 1, SPAWN_COL[s->type]);
+        DrawText(SPAWN_TXT[s->type], (int)r.x + 3, (int)r.y + 1, 10, SPAWN_COL[s->type]);
+    }
+
+
     EndMode2D();
     DrawText("EDITOR  F1 play  WASD/MMB pan  wheel zoom", 10, 10, 20, RAYWHITE);
 
@@ -158,6 +185,10 @@ void editor_draw(Editor *ed, Map *map)
     float bx = GetScreenWidth() - 74.0f;
     DrawTexturePro(tex, src, (Rectangle){ bx, 10, 64, 64 }, (Vector2){0}, 0, WHITE);
     DrawRectangleLines((int)bx, 10, 64, 64, WHITE);
+
+    if(ed->spawn_mode){
+        DrawText(TextFormat("SPAWN: %s  (Q/E)", SPAWN_TXT[ed->spawn_type]),(int)bx - 230, 100, 20, RAYWHITE);
+    }
 
     switch (ed->layer) {
     case LAYER_GROUND:{

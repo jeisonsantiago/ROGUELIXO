@@ -34,7 +34,6 @@ typedef struct Map{
     int   spawn_count;
 } Map;
 
-
 bool map_load(Map *m, const char *path);
 bool map_in_bounds(const Map *m, int tx, int ty);
 bool map_has(const Map *m, int tx, int ty, uint8_t flag);
@@ -47,5 +46,11 @@ void map_move(const Map *map, Mover *m, float size);
 
 bool map_save(const Map *m, const char *path);
 bool map_load_file(Map *m, const char *path);   /* new format; map_load stays as ASCII import */
+
+int map_find_spawn(const Map *m, int x, int y);
+void map_remove_spawn(Map *m, int i);
+bool map_add_spawn(Map *m, int type, int x, int y);
+
+bool map_solid_at(const Map *m, float wx, float wy);
 
 #endif // MAP_H

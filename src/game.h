@@ -26,4 +26,7 @@ void game_shutdown(void);
 
 Level *game_level(void);
 
+/* clear every entity and respawn from the map's spawn list */
+void game_restart_level(void);
+
 #endif // GAME_H

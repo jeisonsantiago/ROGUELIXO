@@ -28,10 +28,17 @@ int main(void)
         time_begin_frame();
 
         /* in the loop, before the fixed-step update */
+        // if (IsKeyPressed(KEY_F1)) {
+        //     editing = !editing;
+        //     if (editing) editor_init(&editor, &game_level()->map);
+        // }
+
         if (IsKeyPressed(KEY_F1)) {
             editing = !editing;
             if (editing) editor_init(&editor, &game_level()->map);
+            else         game_restart_level();   /* test-play the edited map */
         }
+
         if (editing) {
             editor_update(&editor,&game_level()->map);
         } else {
@@ -52,7 +59,7 @@ int main(void)
 
             // game_draw(alpha);
             // game_draw_hud();
-            DrawFPS(10, 10);
+            // DrawFPS(10, 10);
         EndDrawing();
     }
 
