@@ -20,9 +20,12 @@
 #define WORLD_H 100
 
 #define FIRE_COOLDOWN   0.20f   /* 5 shots per second */
-#define PROJ_LIFETIME   1.50f   /* seconds */
+#define PROJ_LIFETIME   5.00f   /* seconds */
 
 static GameState g;
+static Camera2D cam = {0};
+
+// Camera2D cam = {0};
 
 static bool overlap(const Entity *a, const Entity *b)
 {
@@ -142,7 +145,19 @@ static void fire_projectile(const Entity *shooter)
     int id = entity_spawn(&g.entities, ENT_PROJECTILE, p);
     if (id < 0) return;                       /* pool full */
 
+    float angle = atan2f(shooter->facing.y, shooter->facing.x) * 180 / PI;
+    if(angle < 0){
+        angle += 360.0f;
+    }
+
     Entity *b = entity_get(&g.entities, id);
+    b->sprite.asset_texture_index = 5;
+    b->sprite.texture_index = 58;
+    b->sprite.angle = angle + 45;
+
+    b->sprite.origin = (Vector2){4,4};
+    // b->size = defs[ENT_PROJECTILE].size;
+
     float speed = defs[ENT_PROJECTILE].speed;
     b->m.vel  = (Vector2){ f.x * speed, f.y * speed };
     b->life = PROJ_LIFETIME;
@@ -181,17 +196,25 @@ static void separate_enemies(void)
     }
 }
 
-static void update_player(Entity *e, float dt)
+static void update_player(Entity *e, float dt, Camera2D *camera)
 {
     mover_steer(&e->m, input_move_dir());
 
-    Vector2 dir = input_move_dir();          /* or whatever your update already calls */
-    if (dir.x != 0 || dir.y != 0) e->facing = dir; /* dir is your normalized input */
+    Vector2 mouse = input_mouse_world(*camera);          /* your game Camera2D */
+    Vector2 dir = Vector2Subtract(mouse, e->m.pos);
+    if (Vector2Length(dir) > 1.0f) e->facing = Vector2Normalize(dir);
+
+    // Vector2 dir = input_move_dir();          /* or whatever your update already calls */
+    // if (dir.x != 0 || dir.y != 0) e->facing = dir; /* dir is your normalized input */
+
     if (e->cooldown > 0) e->cooldown -= FIXED_DT;
 
     if (IsKeyDown(KEY_SPACE) && e->cooldown <= 0) {   /* or your input action, e.g. input_down(ACTION_FIRE) */
         fire_projectile(e);
         e->cooldown = FIRE_COOLDOWN;
+
+
+
     }
 
     // if (e->flash > 0) e->flash -= dt;
@@ -214,7 +237,7 @@ void game_update(float dt)
         if (!e->active) continue;
 
         switch (e->type) {
-        case ENT_PLAYER: update_player(e, dt); break;
+        case ENT_PLAYER: update_player(e, dt,&cam); break;
         case ENT_GRUNT:
         case ENT_GHOST:  {
             if (player) update_chaser(e, player);
@@ -293,7 +316,7 @@ void game_draw(float alpha)
     c.x = floorf(c.x * scale) / scale;
     c.y = floorf(c.y * scale) / scale;
 
-    Camera2D cam = {0};
+    // Camera2D cam = {0};
     cam.target = c;
     cam.offset = (Vector2){ GetScreenWidth() / 2.0f, GetScreenHeight() / 2.0f };
     cam.zoom   = scale;

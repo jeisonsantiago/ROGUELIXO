@@ -19,6 +19,8 @@ typedef struct SpriteComponent{
     int texture_index;          // which index from texture
     int texture_index_base;     // the first tile in the character tileset
     bool face_right;
+    float angle;
+    Vector2 origin;
 }SpriteComponent;
 
 typedef struct Entity{
