@@ -15,7 +15,10 @@
 // #define GAME_HEIGHT 180
 
 
-#define VIEW_W 320 /* world pixels visible, same on every monitor */
+// #define VIEW_W 320 /* world pixels visible, same on every monitor */
+// #define VIEW_H 180
+
+#define VIEW_W 320
 #define VIEW_H 180
 
 void game_init(void);

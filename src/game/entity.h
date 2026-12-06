@@ -30,6 +30,8 @@ typedef struct Entity{
     float size;
     int   hp;
 
+    float charge;
+
     // components
     SpriteComponent sprite;
 

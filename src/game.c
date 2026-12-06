@@ -19,7 +19,7 @@
 #define WORLD_W 100
 #define WORLD_H 100
 
-#define FIRE_COOLDOWN   0.20f   /* 5 shots per second */
+#define FIRE_COOLDOWN   0.50f   /* 5 shots per second */
 #define PROJ_LIFETIME   5.00f   /* seconds */
 
 static GameState g;
@@ -85,7 +85,7 @@ static void spawn_from_map(const Map *m)
         switch (s->type) {
         case SPAWN_PLAYER:{
             g.player_id = entity_spawn(&g.entities, ENT_PLAYER, p);
-            set_sprite(g.player_id,2,0);
+            set_sprite(g.player_id,2,72);
 
             break;
         }
@@ -155,7 +155,7 @@ static void fire_projectile(const Entity *shooter)
     b->sprite.texture_index = 58;
     b->sprite.angle = angle + 45;
 
-    b->sprite.origin = (Vector2){4,4};
+    b->sprite.origin = (Vector2){b->size/2,b->size/2};
     // b->size = defs[ENT_PROJECTILE].size;
 
     float speed = defs[ENT_PROJECTILE].speed;
@@ -212,9 +212,6 @@ static void update_player(Entity *e, float dt, Camera2D *camera)
     if (IsKeyDown(KEY_SPACE) && e->cooldown <= 0) {   /* or your input action, e.g. input_down(ACTION_FIRE) */
         fire_projectile(e);
         e->cooldown = FIRE_COOLDOWN;
-
-
-
     }
 
     // if (e->flash > 0) e->flash -= dt;

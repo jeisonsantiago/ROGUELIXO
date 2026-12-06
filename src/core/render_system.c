@@ -6,6 +6,7 @@
 #include "render_system.h"
 #include "context.h"
 #include "entity.h"
+#include "game/game_definitions.h"
 
 /* world pixels currently visible through this camera */
 static Rectangle camera_view(Camera2D *cam)
@@ -17,11 +18,27 @@ static Rectangle camera_view(Camera2D *cam)
     return (Rectangle){ tl.x, tl.y, br.x - tl.x, br.y - tl.y };
 }
 
+// static void draw_aim_line(const GameState *g, float alpha)
+// {
+//     const Entity *p = entity_get((EntityPool *)&g->entities, g->player_id);
+//     if (!p || !p->active || p->charge <= 0) return;
+//     float t    = p->charge / CHARGE_MAX;                               /* 0..1 */
+//     float dist = SHOT_MIN_DIST + (SHOT_MAX_DIST - SHOT_MIN_DIST) * t;
+//     Vector2 from = Vector2Lerp(p->m.prev, p->m.pos, alpha);            /* match the drawn sprite */
+//     Vector2 to   = Vector2Add(from, Vector2Scale(p->facing, dist));
+//     Vector2 max  = Vector2Add(from, Vector2Scale(p->facing, SHOT_MAX_DIST));
+//     DrawLineV(from, max, Fade(WHITE, 0.15f));                           /* full range, faint */
+//     DrawLineV(from, to, t >= 1.0f ? RED : YELLOW);                      /* current power */
+//     DrawCircleV(to, 2.0f, t >= 1.0f ? RED : YELLOW);                    /* landing spot */
+// }
+
 void render_world(GameState *game_state, Camera2D *camera, float alpha)
 {
     map_draw(&game_state->level.map,
              context()->assets.world.texture,
              camera_view(camera));
+
+    // draw_aim_line(game_state,alpha);
 }
 
 void render_entities(GameState *game_state, Camera2D *camera, float alpha){
