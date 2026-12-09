@@ -30,6 +30,9 @@ void game_shutdown(void);
 Level *game_level(void);
 
 /* clear every entity and respawn from the map's spawn list */
-void game_restart_level(void);
+void game_restart_level(bool from_editor);
+const char *game_level_path(int n);
+int game_level_index(void);
+bool game_load_level(int n);
 
 #endif // GAME_H

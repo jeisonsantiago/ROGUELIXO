@@ -2,6 +2,7 @@
 
 #include "core/context.h"
 #include "core/input.h"
+#include "game.h"
 
 #define PAN_SPEED 400.0f   /* screen pixels per second */
 
@@ -9,8 +10,8 @@
 #define PAL_Y     60
 #define PAL_SCALE 2     /* 16px tiles drawn 32px */
 
-static const Color SPAWN_COL[SPAWN_COUNT] = { GREEN, RED, SKYBLUE };
-static const char *SPAWN_TXT[SPAWN_COUNT] = { "P", "g", "h" };
+static const Color SPAWN_COL[SPAWN_COUNT] = { GREEN, RED, SKYBLUE, PURPLE, ORANGE, GOLD, YELLOW };
+static const char *SPAWN_TXT[SPAWN_COUNT] = { "P", "g", "h", "S", "f", "k", "t" };
 
 /* screen rect of the palette = whole tileset texture, scaled */
 static Rectangle palette_rect(void)
@@ -24,10 +25,10 @@ static Rectangle palette_rect(void)
 static uint8_t default_flags(int tile)
 {
     switch (tile) {
-    case 2:  return TF_SOLID;
-    case 13: return TF_DOOR;
-    case 12: return TF_EXIT;
-    default: return 0;
+    case 2:     return TF_SOLID;
+    case 172:   return TF_DOOR | TF_SOLID | TF_EXIT;
+    case 13:    return TF_ENTRANCE;
+    default:    return 0;
     }
 }
 /* flags come from the walls layer: an empty walls cell means no flags */
@@ -49,9 +50,13 @@ void editor_init(Editor *ed, const Map *map)
 }
 void editor_update(Editor *ed, Map *map)
 {
+    if (IsKeyPressed(KEY_PAGE_DOWN)) game_load_level(game_level_index() + 1);
+    if (IsKeyPressed(KEY_PAGE_UP) && game_level_index() > 1) game_load_level(game_level_index() - 1);
+
     // saving with control
     bool ctrl = IsKeyDown(KEY_LEFT_CONTROL) || IsKeyDown(KEY_RIGHT_CONTROL);
-    const char *path = TextFormat("%smaps/level1.map", RESOURCES_PATH);
+    // const char *path = TextFormat("%smaps/level1.map", RESOURCES_PATH);
+    const char *path  = game_level_path(game_level_index());
 
     if (ctrl && IsKeyPressed(KEY_S)) {
         bool ok = map_save(map, path);

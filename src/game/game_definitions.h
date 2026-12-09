@@ -15,6 +15,12 @@ static const EntityDef defs[ENT_TYPE_COUNT] = {
     [ENT_GRUNT]  = { 12, 0.5f, 0.05f, 0.05f, 3   },
     [ENT_GHOST]  = { 12, 0.3f, 0.30f, 0.30f, 1   },
     [ENT_PROJECTILE] = { .speed = 2.0f, .size = 10.0f,/* sprite: pick an arrow/axe tile */ },
+    [ENT_SPAWNER] = { .size = 16.0f, .hp = 10 },   /* use your real field names */
+    [ENT_FOOD] = { .size = 10.0f },      /* doesn't move, no hp */
+    [ENT_KEY]      = { .size = 10.0f },
+    [ENT_TREASURE] = { .size = 10.0f },
+
+
 };
 
 // #define CHARGE_MAX     3.0f    /* seconds to reach full power */
@@ -22,5 +28,10 @@ static const EntityDef defs[ENT_TYPE_COUNT] = {
 // #define SHOT_MAX_DIST  200.0f  /* full charge */
 // #define SHOT_SPAWN_OFFSET 8.0f
 
+#define CHARGE_MAX   1.0f   /* seconds to full power */
+#define DMG_MIN      1      /* quick tap */
+#define DMG_MAX      5      /* full charge */
+#define FOOD_HEAL 25
+#define TREASURE_SCORE 100
 
 #endif // GAME_DEFINITIONS_H

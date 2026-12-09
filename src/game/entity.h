@@ -5,12 +5,19 @@
 
 #define MAX_ENTITIES 512
 
+#define CONTACT_DAMAGE  10
+#define HURT_TIME       0.5f   /* seconds of invulnerability after a hit */
+
 typedef enum {
     ENT_NONE,
     ENT_PLAYER,
     ENT_GRUNT,
     ENT_GHOST,
     ENT_PROJECTILE,
+    ENT_SPAWNER,
+    ENT_FOOD,
+    ENT_KEY,
+    ENT_TREASURE,
     ENT_TYPE_COUNT
 } EntityType;
 
@@ -23,6 +30,10 @@ typedef struct SpriteComponent{
     Vector2 origin;
 }SpriteComponent;
 
+typedef struct AnimationComponent{
+
+}AnimationComponent;
+
 typedef struct Entity{
     EntityType type;
     bool  active;
@@ -30,7 +41,9 @@ typedef struct Entity{
     float size;
     int   hp;
 
-    float charge;
+    float charge;   /* seconds the fire button has been held */
+    int   damage;   /* projectiles: hp removed on hit */
+    float hurt_timer;
 
     // components
     SpriteComponent sprite;

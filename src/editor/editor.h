@@ -14,6 +14,7 @@ typedef struct {
 
     bool spawn_mode;
     int  spawn_type;   /* SpawnType */
+
 } Editor;
 
 void editor_init(Editor *ed, const Map *map);

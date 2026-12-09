@@ -18,6 +18,23 @@ static Rectangle camera_view(Camera2D *cam)
     return (Rectangle){ tl.x, tl.y, br.x - tl.x, br.y - tl.y };
 }
 
+/* player hp bar, top-left of the screen */
+void draw_hp_bar(GameState *game_state)
+{
+    const Entity *p = entity_get(&game_state->entities, game_state->player_id);
+    if (!p || !p->active) return;
+    int max_hp = defs[ENT_PLAYER].hp;          /* the 100 in your defs; use its real field name */
+    float t = (float)p->hp / (float)max_hp;
+    if (t < 0) t = 0;
+    if (t > 1) t = 1;
+    int x = 20, y = 70, w = 200, h = 16;
+    Color c = t > 0.5f ? GREEN : (t > 0.25f ? ORANGE : RED);
+    DrawRectangle(x - 2, y - 2, w + 4, h + 4, BLACK);          /* outline */
+    DrawRectangle(x, y, w, h, (Color){ 60, 20, 20, 255 });     /* empty part */
+    DrawRectangle(x, y, (int)(w * t), h, c);                   /* current hp */
+    DrawText(TextFormat("%d / %d", p->hp, max_hp), x + w + 10, y, 16, RAYWHITE);
+}
+
 // static void draw_aim_line(const GameState *g, float alpha)
 // {
 //     const Entity *p = entity_get((EntityPool *)&g->entities, g->player_id);
@@ -32,6 +49,26 @@ static Rectangle camera_view(Camera2D *cam)
 //     DrawCircleV(to, 2.0f, t >= 1.0f ? RED : YELLOW);                    /* landing spot */
 // }
 
+/* small bar above the player while charging; color shows the damage tier */
+static void draw_charge_bar(GameState *game_state, float alpha)
+{
+    const Entity *p = entity_get(&game_state->entities, game_state->player_id);
+    if (!p || !p->active || p->charge <= 0) return;
+    float t = p->charge / CHARGE_MAX;
+
+    if (t > 1.0f) t = 1.0f;
+    Vector2 pos = Vector2Lerp(p->m.prev, p->m.pos, alpha);   /* follow the drawn sprite */
+    float w = 14.0f, h = 2.0f;
+    float x = pos.x - w / 2;
+    float y = pos.y - p->size / 2 - 5.0f;                     /* just above the head */
+    Color c = t >= 1.0f ? RED : (t >= 0.5f ? ORANGE : YELLOW);
+
+    if(p->charge >= 0.2f){
+        DrawRectangleRec((Rectangle){ x - 1, y - 1, w + 2, h + 2 }, BLACK);   /* outline */
+        DrawRectangleRec((Rectangle){ x, y, w * t, h }, c);                   /* fill */
+    }
+}
+
 void render_world(GameState *game_state, Camera2D *camera, float alpha)
 {
     map_draw(&game_state->level.map,
@@ -39,6 +76,7 @@ void render_world(GameState *game_state, Camera2D *camera, float alpha)
              camera_view(camera));
 
     // draw_aim_line(game_state,alpha);
+    draw_charge_bar(game_state,alpha);
 }
 
 void render_entities(GameState *game_state, Camera2D *camera, float alpha){
@@ -49,12 +87,15 @@ void render_entities(GameState *game_state, Camera2D *camera, float alpha){
         Entity *e = &game_state->entities.items[i];
         if (!e->active) continue;
 
-        // if(e->type != ENT_PROJECTILE){
-        if(e->m.vel.x > 0){
-            e->sprite.face_right = false;
-        }else if(e->m.vel.x < 0){
-            e->sprite.face_right = true;
-        }
+
+        // e->sprite.face_right = (
+
+        // // if(e->type != ENT_PROJECTILE){
+        // if(e->m.vel.x > 0){
+        //     e->sprite.face_right = false;
+        // }else if(e->m.vel.x < 0){
+        //     e->sprite.face_right = true;
+        // }
         // }
 
 
@@ -74,7 +115,13 @@ void render_entities(GameState *game_state, Camera2D *camera, float alpha){
             dest = (Rectangle){ p.x, p.y, e->size, e->size };
         }
 
-        DrawTexturePro(txasset->texture,src,dest,e->sprite.origin,e->sprite.angle,WHITE);
+        Color tint = WHITE;
+        if (e->hurt_timer > 0 && ((int)(e->hurt_timer * 20) % 2 == 0))
+            tint = RED;                       /* blink ~10 times per second */
+
+        // DrawTexturePro(tex, src, dest, e->sprite.origin, e->sprite.angle, tint);
+
+        DrawTexturePro(txasset->texture,src,dest,e->sprite.origin,e->sprite.angle,tint);
 
         DrawCircleLinesV(p,0.2f,RED);
     }

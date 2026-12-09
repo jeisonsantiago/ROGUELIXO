@@ -36,7 +36,7 @@ int main(void)
         if (IsKeyPressed(KEY_F1)) {
             editing = !editing;
             if (editing) editor_init(&editor, &game_level()->map);
-            else         game_restart_level();   /* test-play the edited map */
+            else         game_restart_level(true);   /* test-play the edited map */
         }
 
         if (editing) {

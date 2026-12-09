@@ -1,0 +1,6 @@
+#ifndef ANIMATION_SYSTEM_H
+#define ANIMATION_SYSTEM_H
+
+
+
+#endif // ANIMATION_SYSTEM_H

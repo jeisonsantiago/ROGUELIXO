@@ -12,7 +12,17 @@
 #define MAP_MAX_H 128
 #define MAX_SPAWNS 128
 
-typedef enum { SPAWN_PLAYER, SPAWN_GRUNT, SPAWN_GHOST, SPAWN_COUNT } SpawnType;
+typedef enum {
+    SPAWN_PLAYER,
+    SPAWN_GRUNT,
+    SPAWN_GHOST,
+    SPAWN_SPAWNER,
+    SPAWN_FOOD,
+    SPAWN_KEY,
+    SPAWN_TREASURE,
+    SPAWN_COUNT } SpawnType;
+
+
 typedef struct Spawn{
     uint8_t type;   /* SpawnType */
     int16_t x, y;   /* tile coords */
@@ -21,9 +31,10 @@ typedef struct Spawn{
 enum { LAYER_GROUND, LAYER_WALLS, LAYER_DECORATION, LAYER_COUNT };
 
 enum {                 /* per-cell rule bits */
-    TF_SOLID = 1 << 0,
-    TF_DOOR  = 1 << 1,
-    TF_EXIT  = 1 << 2,
+    TF_SOLID    = 1 << 0,
+    TF_DOOR     = 1 << 1,
+    TF_EXIT     = 1 << 2,
+    TF_ENTRANCE = 1 << 3,
 };
 
 typedef struct Map{

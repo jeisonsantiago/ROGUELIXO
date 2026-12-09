@@ -2,7 +2,7 @@
 #include <stdio.h>
 #include <string.h>
 
-static const char SPAWN_CHAR[SPAWN_COUNT] = { 'P', 'g', 'h' };
+static const char SPAWN_CHAR[SPAWN_COUNT] = { 'P', 'g', 'h', 'S', 'f', 'k', 't'};
 
 static int spawn_from_char(char c)
 {
@@ -40,7 +40,7 @@ static void set_cell(Map *m, int x, int y, char c) {
     switch (c) {
     case '#': m->tiles[LAYER_WALLS][y][x] = T_WALL; m->flags[y][x] = TF_SOLID;          break;
     case 'D': m->tiles[LAYER_WALLS][y][x] = T_DOOR; m->flags[y][x] = TF_DOOR;           break;
-    case 'E': m->tiles[LAYER_WALLS][y][x] = T_EXIT; m->flags[y][x] = TF_EXIT;           break;
+    case 'E': m->tiles[LAYER_WALLS][y][x] = T_EXIT; m->flags[y][x] = TF_ENTRANCE;       break;
     default: break;                              /* floor, spawns: no flags */
     }
 }
