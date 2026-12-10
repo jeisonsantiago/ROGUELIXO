@@ -166,9 +166,9 @@ void editor_draw(Editor *ed, Map *map)
         DrawText(SPAWN_TXT[s->type], (int)r.x + 3, (int)r.y + 1, 10, SPAWN_COL[s->type]);
     }
 
-
     EndMode2D();
     DrawText("EDITOR  F1 play  WASD/MMB pan  wheel zoom", 10, 10, 20, RAYWHITE);
+    DrawText("EDITOR  PAGE UP/DOWN select level ", 10, 40, 20, RAYWHITE);
 
     if (ed->hover_ok) {
         const Map *m = map;

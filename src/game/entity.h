@@ -45,6 +45,11 @@ typedef struct Entity{
     int   damage;   /* projectiles: hp removed on hit */
     float hurt_timer;
 
+    // arrow
+    float life_max;   /* flight time at launch, to know progress 0..1 */
+    float z;          /* fake height in px, only for drawing */
+    float z_peak;     /* top of the arc */
+
     // components
     SpriteComponent sprite;
 

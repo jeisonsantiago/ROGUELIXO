@@ -17,9 +17,6 @@
 
 #define CAM_FOLLOW 0.12f
 
-#define WORLD_W 100
-#define WORLD_H 100
-
 #define FIRE_COOLDOWN   0.50f   /* 5 shots per second */
 #define PROJ_LIFETIME   5.00f   /* seconds */
 
@@ -213,9 +210,9 @@ void game_init(void)
     game_load_level(1);
 
     //
-    spawn_from_map(&g.level.map);
+    // spawn_from_map(&g.level.map);
 
-    g.map_start = g.level.map;
+    // g.map_start = g.level.map;
 
     // player setup -----
     // g.player_id = entity_spawn(&g.entities, ENT_PLAYER, (Vector2){ g.level.player_start.x, g.level.player_start.y});
@@ -235,6 +232,46 @@ void game_init(void)
     asset_manager_load_all(&context()->assets);
 }
 
+/* spawn a shot just in front of the shooter, moving along its facing.
+   range = how far (px from the shooter) the arrow flies before it stops */
+// static void fire_projectile(const Entity *shooter, int damage, float range)
+// static void fire_projectile(const Entity *shooter, int damage)
+// {
+
+//     Vector2 f = shooter->facing;
+//     Vector2 p = { shooter->m.pos.x + f.x * SPAWN_OFF,
+//                   shooter->m.pos.y + f.y * SPAWN_OFF };
+
+//     int id = entity_spawn(&g.entities, ENT_PROJECTILE, p);
+//     if (id < 0) return;                       /* pool full */
+
+//     float angle = atan2f(f.y, f.x) * RAD2DEG;
+//     if (angle < 0) angle += 360.0f;
+
+//     Entity *b = entity_get(&g.entities, id);
+//     b->sprite.asset_texture_index = 5;
+//     b->sprite.texture_index       = 58;
+//     b->sprite.texture_index_base  = 58;       /* keeps anim from snapping back */
+//     b->sprite.angle               = angle + 45;
+//     b->sprite.origin              = (Vector2){ b->size / 2, b->size / 2 };
+
+
+//     float speed = defs[ENT_PROJECTILE].speed; /* px per tick */
+//     b->m.vel  = (Vector2){ f.x * speed, f.y * speed };
+
+//     /* distance left after the spawn offset -> ticks -> seconds */
+//     // float dist = range - SPAWN_OFF;
+//     // if (dist < 0.0f) dist = 0.0f;
+//     // b->life   = (dist / speed) * FIXED_DT;
+//     b->damage = damage;                       /* set from the charge */
+
+//     // b->life_max = b->life;
+//     // b->z        = 0.0f;
+//     // b->z_peak   = (dist * ARC_RATIO) / dist ;
+
+// }
+
+// /* spawn a shot just in front of the shooter, moving along its facing */
 /* spawn a shot just in front of the shooter, moving along its facing */
 static void fire_projectile(const Entity *shooter, int damage)
 {
@@ -246,50 +283,20 @@ static void fire_projectile(const Entity *shooter, int damage)
     if (id < 0) return;                       /* pool full */
 
     float angle = atan2f(f.y, f.x) * RAD2DEG;
-    if (angle < 0) angle += 360.0f;
 
     Entity *b = entity_get(&g.entities, id);
     b->sprite.asset_texture_index = 5;
     b->sprite.texture_index       = 58;
+    b->sprite.texture_index_base  = 58;
     b->sprite.angle               = angle + 45;
     b->sprite.origin              = (Vector2){ b->size / 2, b->size / 2 };
 
-    float speed = defs[ENT_PROJECTILE].speed;
+    float speed = defs[ENT_PROJECTILE].speed; /* px per tick */
     b->m.vel  = (Vector2){ f.x * speed, f.y * speed };
     b->life   = PROJ_LIFETIME;
     b->damage = damage;                       /* set from the charge */
-
-    // TraceLog(LOG_INFO,"damage:%i",b->damage);
 }
 
-/* spawn a shot just in front of the shooter, moving along its facing */
-// static void fire_projectile(const Entity *shooter)
-// {
-//     Vector2 f = shooter->facing;
-//     Vector2 p = { shooter->m.pos.x + f.x * 8.0f,
-//                   shooter->m.pos.y + f.y * 8.0f };
-
-//     int id = entity_spawn(&g.entities, ENT_PROJECTILE, p);
-//     if (id < 0) return;                       /* pool full */
-
-//     float angle = atan2f(shooter->facing.y, shooter->facing.x) * 180 / PI;
-//     if(angle < 0){
-//         angle += 360.0f;
-//     }
-
-//     Entity *b = entity_get(&g.entities, id);
-//     b->sprite.asset_texture_index = 5;
-//     b->sprite.texture_index = 58;
-//     b->sprite.angle = angle + 45;
-
-//     b->sprite.origin = (Vector2){b->size/2,b->size/2};
-//     // b->size = defs[ENT_PROJECTILE].size;
-
-//     float speed = defs[ENT_PROJECTILE].speed;
-//     b->m.vel  = (Vector2){ f.x * speed, f.y * speed };
-//     b->life = PROJ_LIFETIME;
-//     /* set its sprite here, like set_sprite(id, sheet, tile) */
-// }
 
 /* move a mover by a fixed offset, with wall collision */
 static void nudge(const Map *map, Mover *m, float size, Vector2 offset)
@@ -318,7 +325,7 @@ static void separate_enemies(void)
             Vector2 push = Vector2Scale(n, 0.5f);          /* half a pixel each per step */
 
             nudge(&g.level.map, &a->m, a->size,Vector2Negate(push)); /* go through collision so  */
-            nudge(&g.level.map, &b->m, a->size,push);                /* nobody gets pushed into a wall */
+            nudge(&g.level.map, &b->m, b->size,push);                /* nobody gets pushed into a wall */
         }
     }
 }
@@ -374,6 +381,7 @@ static void update_player(Entity *e, float dt, Camera2D *camera)
     }
 
     if (e->charge > 0 && !IsMouseButtonDown(MOUSE_BUTTON_LEFT)) {
+        // fire_projectile(e, charge_damage(e->charge),charge_range(e->charge));
         fire_projectile(e, charge_damage(e->charge));
         e->charge   = 0;
         e->cooldown = FIRE_COOLDOWN;
@@ -461,6 +469,8 @@ void game_update(float dt)
         Entity *e = &g.entities.items[i];
         if (!e->active) continue;
 
+
+
         if (e->hurt_timer > 0) e->hurt_timer -= FIXED_DT;
 
         switch (e->type) {
@@ -468,24 +478,18 @@ void game_update(float dt)
         case ENT_GRUNT:
         case ENT_GHOST:  {
             if (player) update_chaser(e, player);
-            separate_enemies();
+
             break;
         }
-        case ENT_PROJECTILE:{
-            e->m.prev = e->m.pos;
-            e->m.pos.x += e->m.vel.x * FIXED_DT;
-            e->m.pos.y += e->m.vel.y * FIXED_DT;
-
+        case ENT_PROJECTILE:
             e->life -= FIXED_DT;
-            if (
-                    e->life <= 0 ||
-                    map_solid_at(&g.level.map, e->m.pos.x, e->m.pos.y) ||
-                    projectile_hit(e)){
-
-                entity_kill(&g.entities, i);       /* your despawn function, i = slot index */
+            if (e->life <= 0 ||
+                map_solid_at(&g.level.map, e->m.pos.x, e->m.pos.y) ||
+                projectile_hit(e)) {
+                entity_kill(&g.entities, i);
+                continue;                     /* dead, skip the move below */
             }
             break;
-        }
         case ENT_SPAWNER:
             e->cooldown -= FIXED_DT;
             if (e->cooldown <= 0) {
@@ -523,6 +527,8 @@ void game_update(float dt)
         clamp_mover(&g.level.map,&e->m, e->size / 2);
     }
 
+    separate_enemies();
+
     /* test: K kills the newest enemy, so you can see slots get reused */
     if (IsKeyPressed(KEY_K)) {
         for (int i = MAX_ENTITIES - 1; i >= 0; i--) {
@@ -546,16 +552,6 @@ static float view_scale(void)
 {
     return fminf(GetScreenWidth()  / (float)VIEW_W,
                  GetScreenHeight() / (float)VIEW_H);
-}
-
-static Color entity_color(const Entity *e)
-{
-    switch (e->type) {
-    case ENT_PLAYER: return SKYBLUE;
-    case ENT_GRUNT:  return MAROON;
-    case ENT_GHOST:  return (Color){ 200, 200, 255, 180 };
-    default:         return MAGENTA;
-    }
 }
 
 void game_draw(float alpha)
@@ -614,21 +610,29 @@ Level *game_level(void) { return &g.level; }
 void game_shutdown(void) {}
 
 /* clear every entity and respawn from the map's spawn list */
+/* clear every entity and respawn from the map's spawn list */
 void game_restart_level(bool from_editor)
 {
-    Entity *p = entity_get(&g.entities, g.player_id);
-    if (p) g.cam = g.cam_prev = p->m.pos;
     g.dead_timer = 0;
+    g.keys       = 0;
+    g.score      = g.score_start;
 
-    entity_pool_clear(&g.entities);   /* use your real clear/init function */
+    entity_pool_clear(&g.entities);
     g.player_id = -1;
 
-    if(!from_editor) g.level.map = g.map_start;
+    if (!from_editor) g.level.map = g.map_start;
 
     spawn_from_map(&g.level.map);
-    if (g.player_id < 0)
+    if (g.player_id < 0) {
         TraceLog(LOG_WARNING, "map has no P spawn");
+        return;
+    }
+
+    /* snap camera to the NEW player so it doesn't slide across the map */
+    Entity *p = entity_get(&g.entities, g.player_id);
+    if (p) g.cam = g.cam_prev = p->m.pos;
 }
+
 
 /* number of the level currently loaded (1 = level1.map) */
 int game_level_index(void)

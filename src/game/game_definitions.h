@@ -19,8 +19,6 @@ static const EntityDef defs[ENT_TYPE_COUNT] = {
     [ENT_FOOD] = { .size = 10.0f },      /* doesn't move, no hp */
     [ENT_KEY]      = { .size = 10.0f },
     [ENT_TREASURE] = { .size = 10.0f },
-
-
 };
 
 // #define CHARGE_MAX     3.0f    /* seconds to reach full power */
@@ -28,10 +26,18 @@ static const EntityDef defs[ENT_TYPE_COUNT] = {
 // #define SHOT_MAX_DIST  200.0f  /* full charge */
 // #define SHOT_SPAWN_OFFSET 8.0f
 
-#define CHARGE_MAX   1.0f   /* seconds to full power */
+#define CHARGE_MAX   2.0f   /* seconds to full power */
 #define DMG_MIN      1      /* quick tap */
 #define DMG_MAX      5      /* full charge */
 #define FOOD_HEAL 25
 #define TREASURE_SCORE 100
+
+// #define RANGE_MIN   16.0f   /* px, tap shot */
+// #define RANGE_MAX  160.0f   /* px, full charge */
+#define SPAWN_OFF    8.0f   /* arrow starts this far from the player */
+
+
+// #define ARC_RATIO 0.02f   /* peak height = 20% of distance */
+
 
 #endif // GAME_DEFINITIONS_H
