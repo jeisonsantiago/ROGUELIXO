@@ -21,6 +21,11 @@ typedef struct {
     int   level_index;   /* 1 = level1.map */
     bool  exit_reached;  /* set during update, handled next tick */
     int   score_start;   /* score when this level began, restored on death */
+
+    bool debug;
+
+    int element; // current selected element
+    bool element_enabled[4];
 } GameState;
 
 

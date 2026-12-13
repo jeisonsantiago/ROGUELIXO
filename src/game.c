@@ -15,20 +15,35 @@
 #include "game/game_definitions.h"
 #include "core/render_system.h"
 
-#define CAM_FOLLOW 0.12f
-
-#define FIRE_COOLDOWN   0.50f   /* 5 shots per second */
-#define PROJ_LIFETIME   5.00f   /* seconds */
-
-#define DEATH_TIME 1.0f
-
-#define SPAWNER_INTERVAL  3.0f   /* seconds between grunts */
-#define MAX_GRUNTS        40     /* stop when this many are alive */
+#include "core/helpers.h"
+#include "game/player.h"
 
 static GameState g;
 static Camera2D cam = {0};
 
-// Camera2D cam = {0};
+static void add_fx(Vector2 a, Vector2 b, float radius, Color c)
+{
+    for (int i = 0; i < MAX_FX; i++) {
+        if (fx[i].t > 0) continue;
+        fx[i] = (Fx){ a, b, radius, FX_TIME, c };
+        return;
+    }
+}
+static void draw_fx(void)
+{
+    for (int i = 0; i < MAX_FX; i++) {
+        if (fx[i].t <= 0) continue;
+        if (fx[i].radius > 0) DrawCircleLinesV(fx[i].a, fx[i].radius, fx[i].color);
+        else                  DrawLineEx(fx[i].a, fx[i].b, 1.0f, fx[i].color);
+    }
+}
+
+static bool is_enemy(int type)
+{
+    return type == ENT_GRUNT || type == ENT_GHOST || type == ENT_SPAWNER;
+}
+
+
 
 static int charge_damage(float charge)
 {
@@ -44,18 +59,142 @@ static bool overlap(const Entity *a, const Entity *b)
             fabsf(a->m.pos.y - b->m.pos.y) < r;
 }
 
-/* returns true if the shot hit something (and was used up) */
-static bool projectile_hit(Entity *shot)
+/* element side effects on the target, after damage */
+static void apply_element(Entity *t, int element)
+{
+    switch (element) {
+    case ELEM_COLD:{
+        t->slow_timer = COLD_TIME;     /* refresh, don't stack */
+        break;
+    }
+    case ELEM_HEAT:{
+        t->burn_timer = HEAT_TIME;                    /* refresh duration */
+        if (t->burn_tick <= 0) t->burn_tick = HEAT_TICK; /* don't reset a running tick */
+        break;
+    }
+    default:
+        break;                         /* heat, shock, toxin come next */
+    }
+}
+
+
+static float elem_mul(int type, int element)
+{
+    if (element < 0) return 1.0f;
+    return RESIST_MUL[resist[type][element]];
+}
+
+/* every damage source goes through here */
+static void hurt_enemy(int j, int dmg, int element)
+{
+    Entity *t = &g.entities.items[j];
+    float mul = elem_mul(t->type, element);
+    if (mul <= 0.0f) {                              /* immune: grey ping, no damage */
+        add_fx(t->m.pos, t->m.pos, t->size / 2, GRAY);
+        return;
+    }
+    int d = (int)roundf(dmg * mul);
+    if (d < 1) d = 1;                               /* resist never rounds to 0 */
+    t->hp -= d;
+    t->hurt_timer = 0.15f;
+    if (t->hp <= 0) entity_kill(&g.entities, j);
+}
+
+static void shock_chain(int from, Vector2 at, int dmg, bool frozen)
+{
+    int   jumps  = frozen ? SHOCK_JUMPS + 1 : SHOCK_JUMPS;
+    float radius = frozen ? SHOCK_RADIUS * 1.5f : SHOCK_RADIUS;
+    int   cdmg   = dmg / 2 > 0 ? dmg / 2 : 1;
+    if (frozen) cdmg *= 2;
+    int hit[SHOCK_JUMPS + 2];
+    int nh = 0;
+    hit[nh++] = from;
+    for (int k = 0; k < jumps; k++) {
+        int best = -1;
+        float bestd = radius * radius;
+        for (int i = 0; i < MAX_ENTITIES; i++) {
+            Entity *t = &g.entities.items[i];
+            if (!t->active || !is_enemy(t->type)) continue;
+            bool done = false;
+            for (int h = 0; h < nh; h++) if (hit[h] == i) done = true;
+            if (done) continue;
+            float d = Vector2DistanceSqr(at, t->m.pos);
+            if (d < bestd) { bestd = d; best = i; }
+        }
+        if (best < 0) return;                       /* nobody in range */
+        Vector2 next = g.entities.items[best].m.pos;
+        add_fx(at, next, 0, elems[ELEM_SHOCK].color);
+        hit[nh++] = best;
+        hurt_enemy(best, cdmg, ELEM_SHOCK);
+        at = next;
+    }
+}
+
+static void explode(Vector2 p)
 {
     for (int j = 0; j < MAX_ENTITIES; j++) {
         Entity *t = &g.entities.items[j];
-        if (!t->active) continue;
-        if (t->type != ENT_GRUNT && t->type != ENT_GHOST && t->type != ENT_SPAWNER) continue;
-        if (!overlap(shot, t)) continue;
+        if (!t->active || !is_enemy(t->type)) continue;
+        if (Vector2DistanceSqr(p, t->m.pos) < EXPLODE_R * EXPLODE_R) hurt_enemy(j, EXPLODE_DMG, ELEM_HEAT);
+    }
+    add_fx(p, p, EXPLODE_R, elems[ELEM_HEAT].color);
+}
 
-        t->hp -= shot->damage;
-        t->hurt_timer = 0.15f;                 /* short flash for enemies */
-        if (t->hp <= 0) entity_kill(&g.entities, j);
+/* heat/cold shots vs puddles; true = the shot is used up */
+static bool projectile_vs_puddles(Entity *shot)
+{
+    for (int j = 0; j < MAX_ENTITIES; j++) {
+        Entity *p = &g.entities.items[j];
+        if (!p->active || p->type != ENT_PUDDLE || !overlap(shot, p)) continue;
+        if (shot->element == ELEM_HEAT) {           /* gas ignites */
+            Vector2 at = p->m.pos;
+            entity_kill(&g.entities, j);
+            explode(at);
+            return true;
+        }
+        if (shot->element == ELEM_COLD) {           /* frozen solid, gone */
+            add_fx(p->m.pos, p->m.pos, p->size / 2, elems[ELEM_COLD].color);
+            entity_kill(&g.entities, j);            /* shot keeps flying */
+        }
+    }
+    return false;
+}
+
+
+
+/* returns true if the shot hit something (and was used up) */
+static bool projectile_hit(Entity *shot)
+{
+    /* tip of the arrow: a few px ahead of its center */
+    Vector2 dir = Vector2Normalize(shot->m.vel);
+    Vector2 tip = Vector2Add(shot->m.pos, Vector2Scale(dir, 4.0f));
+
+    for (int j = 0; j < MAX_ENTITIES; j++) {
+
+        Entity *t = &g.entities.items[j];
+        if (!t->active || !is_enemy(t->type)) continue;
+        if (!point_in_hurt(tip, t)) continue;
+        bool frozen = t->slow_timer > 0;     /* read BEFORE cold/heat change it */
+        Vector2 at  = t->m.pos;              /* chain starts here even if t dies */
+        apply_element(t, shot->element);     /* cold/heat + reactions */
+        hurt_enemy(j, shot->damage, shot->element);
+        if (shot->element == ELEM_SHOCK) shock_chain(j, at, shot->damage, frozen);
+        return true;
+
+        // Entity *t = &g.entities.items[j];
+        // if (!t->active) continue;
+
+
+        // if (t->type != ENT_GRUNT && t->type != ENT_GHOST && t->type != ENT_SPAWNER) continue;
+        // // if (!overlap(shot, t)) continue;
+        //  if (!point_in_hurt(tip, t)) continue;  // just the tip!
+
+        // t->hp -= shot->damage;
+        // t->hurt_timer = 0.15f;                 /* short flash for enemies */
+
+        // apply_element(t, shot->element);
+
+        // if (t->hp <= 0) entity_kill(&g.entities, j);
 
         // One thing to know: `enemy separation` only checks grunts and ghosts,
         // so grunts can still overlap a spawner. If that bugs you, add `ENT_SPAWNER`
@@ -104,6 +243,18 @@ static void set_sprite(int id, int sheet, int tile)
     e->sprite.texture_index_base  = tile;
 }
 
+static void spawn_puddle(Vector2 p)
+{
+    int id = entity_spawn(&g.entities, ENT_PUDDLE, p);
+    if (id < 0) return;
+    Entity *e = entity_get(&g.entities, id);
+    set_sprite(id,0,220);
+
+    e->life     = TOXIN_TIME;
+    e->cooldown = TOXIN_TICK;
+}
+
+
 /* create entities from the map's spawn list */
 static void spawn_from_map(const Map *m)
 {
@@ -113,8 +264,10 @@ static void spawn_from_map(const Map *m)
         switch (s->type) {
         case SPAWN_PLAYER:{
             g.player_id = entity_spawn(&g.entities, ENT_PLAYER, p);
-            set_sprite(g.player_id,2,72);
 
+            Entity *e = entity_get(&g.entities,g.player_id);
+            player_init(e);
+            set_sprite(g.player_id,2,72);
             break;
         }
         case SPAWN_GRUNT:{
@@ -134,7 +287,7 @@ static void spawn_from_map(const Map *m)
             int id = entity_spawn(&g.entities, ENT_FOOD, p);
             set_sprite(id, 1, 0);          /* pick a food/meat tile */
             break;
-        }
+        }            
         case SPAWN_KEY:
             set_sprite(entity_spawn(&g.entities, ENT_KEY, p), 1, 0);
             break;
@@ -209,67 +362,15 @@ void game_init(void)
     //level_load(&g.level,TextFormat("%smaps/level1.map", RESOURCES_PATH));
     game_load_level(1);
 
-    //
-    // spawn_from_map(&g.level.map);
-
-    // g.map_start = g.level.map;
-
-    // player setup -----
-    // g.player_id = entity_spawn(&g.entities, ENT_PLAYER, (Vector2){ g.level.player_start.x, g.level.player_start.y});
-    // Entity *e = entity_get(&g.entities,0);
-    // e->sprite.asset_texture_index = 2;
-    // e->sprite.texture_index = 0;
-    // e->sprite.texture_index_base = 0;
-    // ------------------
-
-    // entity_spawn(&g.entities, ENT_GRUNT, (Vector2){ 120, 120 });
-    // entity_spawn(&g.entities, ENT_GRUNT, (Vector2){ 320, 260 });
-    // entity_spawn(&g.entities, ENT_GHOST, (Vector2){ 300, 120 });
-
     g.cam = g.cam_prev = entity_get(&g.entities, g.player_id)->m.pos;
 
     asset_manager_init(&context()->assets);
     asset_manager_load_all(&context()->assets);
+
+    g.element = ELEM_HEAT;
+    g.element_enabled[ELEM_HEAT] = true;
+    g.element_enabled[ELEM_COLD] = true;
 }
-
-/* spawn a shot just in front of the shooter, moving along its facing.
-   range = how far (px from the shooter) the arrow flies before it stops */
-// static void fire_projectile(const Entity *shooter, int damage, float range)
-// static void fire_projectile(const Entity *shooter, int damage)
-// {
-
-//     Vector2 f = shooter->facing;
-//     Vector2 p = { shooter->m.pos.x + f.x * SPAWN_OFF,
-//                   shooter->m.pos.y + f.y * SPAWN_OFF };
-
-//     int id = entity_spawn(&g.entities, ENT_PROJECTILE, p);
-//     if (id < 0) return;                       /* pool full */
-
-//     float angle = atan2f(f.y, f.x) * RAD2DEG;
-//     if (angle < 0) angle += 360.0f;
-
-//     Entity *b = entity_get(&g.entities, id);
-//     b->sprite.asset_texture_index = 5;
-//     b->sprite.texture_index       = 58;
-//     b->sprite.texture_index_base  = 58;       /* keeps anim from snapping back */
-//     b->sprite.angle               = angle + 45;
-//     b->sprite.origin              = (Vector2){ b->size / 2, b->size / 2 };
-
-
-//     float speed = defs[ENT_PROJECTILE].speed; /* px per tick */
-//     b->m.vel  = (Vector2){ f.x * speed, f.y * speed };
-
-//     /* distance left after the spawn offset -> ticks -> seconds */
-//     // float dist = range - SPAWN_OFF;
-//     // if (dist < 0.0f) dist = 0.0f;
-//     // b->life   = (dist / speed) * FIXED_DT;
-//     b->damage = damage;                       /* set from the charge */
-
-//     // b->life_max = b->life;
-//     // b->z        = 0.0f;
-//     // b->z_peak   = (dist * ARC_RATIO) / dist ;
-
-// }
 
 // /* spawn a shot just in front of the shooter, moving along its facing */
 /* spawn a shot just in front of the shooter, moving along its facing */
@@ -285,16 +386,24 @@ static void fire_projectile(const Entity *shooter, int damage)
     float angle = atan2f(f.y, f.x) * RAD2DEG;
 
     Entity *b = entity_get(&g.entities, id);
-    b->sprite.asset_texture_index = 5;
-    b->sprite.texture_index       = 58;
-    b->sprite.texture_index_base  = 58;
+    set_sprite(id,5,10);
+    // b->sprite.asset_texture_index = 5;
+    // b->sprite.texture_index       = 58;
+    // b->sprite.texture_index_base  = 58;
     b->sprite.angle               = angle + 45;
     b->sprite.origin              = (Vector2){ b->size / 2, b->size / 2 };
 
-    float speed = defs[ENT_PROJECTILE].speed; /* px per tick */
+    // float speed = defs[ENT_PROJECTILE].speed; /* px per tick */
+    // speed *= (damage * 0.25f);
+    float speed = elems[g.element].speed;     /* was defs[ENT_PROJECTILE].speed */
+    b->m.vel   = (Vector2){ f.x * speed, f.y * speed };
+    b->element = (uint8_t)g.element;
+
     b->m.vel  = (Vector2){ f.x * speed, f.y * speed };
     b->life   = PROJ_LIFETIME;
-    b->damage = damage;                       /* set from the charge */
+    b->damage = damage;                       /* set from the charge */    
+
+
 }
 
 
@@ -426,6 +535,8 @@ static void update_player(Entity *e, float dt, Camera2D *camera)
 
 static void update_chaser(Entity *e, Entity *target)
 {
+
+
     if (overlap(e, target)) {
         mover_steer(&e->m, (Vector2){0, 0});
         if (target->hurt_timer <= 0) {
@@ -436,11 +547,49 @@ static void update_chaser(Entity *e, Entity *target)
     }
     Vector2 d = Vector2Subtract(target->m.pos, e->m.pos);
     Vector2 dir = Vector2Length(d) > 1.0f ? Vector2Normalize(d) : (Vector2){0, 0};
-    mover_steer(&e->m, dir);
+
+    float mul = e->slow_timer > 0 ? COLD_MUL : 1.0f;
+
+    mover_steer(&e->m, Vector2Scale(dir, mul));
+
+    // mover_steer(&e->m, dir);
+}
+
+void game_frame_input(void)
+{
+    float wheel = GetMouseWheelMove();
+
+    Entity *e = entity_get(&g.entities,g.player_id);
+
+    int new_element = g.element;
+
+    // if (wheel > 0) new_element = (g.element + 1) % ELEM_COUNT;
+    // if (wheel < 0) new_element = (g.element + ELEM_COUNT - 1) % ELEM_COUNT;
+
+    // if(g.element_enabled[new_element])
+        // g.element = new_element;
+
+    // else
+    //     return;
+
+    // if (wheel > 0) g.element = (g.element + 1) % ELEM_COUNT;
+    // if (wheel < 0) g.element = (g.element + ELEM_COUNT - 1) % ELEM_COUNT;
+
+    for (int k = 0; k < ELEM_COUNT; k++){
+        if ((IsKeyPressed(KEY_ONE + k) && g.element_enabled[k])){
+            g.element = k;   /* 1..4 */
+        }
+    }
 }
 
 void game_update(float dt)
 {
+
+    // enable game debug
+    if(IsKeyPressed(KEY_F3)){
+        g.debug = !g.debug;
+    }
+
     // if next level
     if (g.exit_reached) {
         g.exit_reached = false;
@@ -469,25 +618,53 @@ void game_update(float dt)
         Entity *e = &g.entities.items[i];
         if (!e->active) continue;
 
-
-
         if (e->hurt_timer > 0) e->hurt_timer -= FIXED_DT;
+        if (e->slow_timer > 0) e->slow_timer -= FIXED_DT;
+
+        if (e->burn_timer > 0) {
+            e->burn_timer -= FIXED_DT;
+            e->burn_tick  -= FIXED_DT;
+            if (e->burn_tick <= 0) {
+                e->burn_tick += HEAT_TICK;
+                e->hp        -= HEAT_DMG;
+                e->hurt_timer = 0.15f;                /* small flash per tick */
+                if (e->hp <= 0) {
+                    entity_kill(&g.entities, i);
+                    continue;                         /* burned to death */
+                }
+            }
+            if (e->burn_timer <= 0) e->burn_tick = 0; /* fire's out */
+        }
 
         switch (e->type) {
         case ENT_PLAYER: update_player(e, dt,&cam); break;
         case ENT_GRUNT:
         case ENT_GHOST:  {
             if (player) update_chaser(e, player);
-
             break;
         }
         case ENT_PROJECTILE:
             e->life -= FIXED_DT;
+            if (projectile_vs_puddles(e)) { entity_kill(&g.entities, i); continue; }
             if (e->life <= 0 ||
                 map_solid_at(&g.level.map, e->m.pos.x, e->m.pos.y) ||
                 projectile_hit(e)) {
+                if (e->element == ELEM_TOXIN)       /* one step back, out of the wall */
+                    spawn_puddle(Vector2Subtract(e->m.pos, e->m.vel));
                 entity_kill(&g.entities, i);
-                continue;                     /* dead, skip the move below */
+                continue;
+            }
+            break;
+        case ENT_PUDDLE:
+            e->life -= FIXED_DT;
+            if (e->life <= 0) { entity_kill(&g.entities, i); continue; }
+            e->cooldown -= FIXED_DT;
+            if (e->cooldown <= 0) {
+                e->cooldown += TOXIN_TICK;
+                for (int j = 0; j < MAX_ENTITIES; j++) {
+                    Entity *t = &g.entities.items[j];
+                    if (t->active && is_enemy(t->type) && overlap(e, t)) hurt_enemy(j, TOXIN_DMG, ELEM_TOXIN);
+                }
             }
             break;
         case ENT_SPAWNER:
@@ -527,6 +704,8 @@ void game_update(float dt)
         clamp_mover(&g.level.map,&e->m, e->size / 2);
     }
 
+    for (int i = 0; i < MAX_FX; i++) if (fx[i].t > 0) fx[i].t -= FIXED_DT;
+
     separate_enemies();
 
     /* test: K kills the newest enemy, so you can see slots get reused */
@@ -554,6 +733,8 @@ static float view_scale(void)
                  GetScreenHeight() / (float)VIEW_H);
 }
 
+
+
 void game_draw(float alpha)
 {
     float scale = view_scale();
@@ -572,6 +753,7 @@ void game_draw(float alpha)
     BeginMode2D(cam);
     render_world(&g,&cam,alpha);
     render_entities(&g,&cam, alpha);
+    draw_fx();
     EndMode2D();
 
     /* letterbox */
@@ -585,6 +767,8 @@ void game_draw(float alpha)
 
     draw_hp_bar(&g);
 }
+
+
 
 void game_draw_hud(void)
 {
@@ -602,7 +786,10 @@ void game_draw_hud(void)
     // DrawText(TextFormat("keys %d   score %d", g.keys, g.score), 20, 95, 20, GOLD);
     DrawText(TextFormat("level %d   keys %d   score %d", g.level_index, g.keys, g.score), 20, 95, 20, GOLD);
 
-    Entity *e = entity_get(&g.entities,g.player_id);
+    // Entity *e = entity_get(&g.entities,g.player_id);
+
+    DrawText(TextFormat("element %s  (wheel / 1-4)", elems[g.element].name),
+             20, 120, 20, elems[g.element].color);
 }
 
 Level *game_level(void) { return &g.level; }
@@ -616,6 +803,8 @@ void game_restart_level(bool from_editor)
     g.dead_timer = 0;
     g.keys       = 0;
     g.score      = g.score_start;
+
+    memset(fx, 0, sizeof fx); // reset fx
 
     entity_pool_clear(&g.entities);
     g.player_id = -1;

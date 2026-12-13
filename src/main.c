@@ -46,6 +46,7 @@ int main(void)
             while (time_step()) {
                 game_update(FIXED_DT);
                 input_end_step();
+                game_frame_input();
             }
         }
 

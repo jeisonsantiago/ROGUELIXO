@@ -18,6 +18,7 @@ typedef enum {
     ENT_FOOD,
     ENT_KEY,
     ENT_TREASURE,
+    ENT_PUDDLE,
     ENT_TYPE_COUNT
 } EntityType;
 
@@ -45,10 +46,13 @@ typedef struct Entity{
     int   damage;   /* projectiles: hp removed on hit */
     float hurt_timer;
 
-    // arrow
-    float life_max;   /* flight time at launch, to know progress 0..1 */
-    float z;          /* fake height in px, only for drawing */
-    float z_peak;     /* top of the arc */
+    // elements
+    uint8_t element;
+
+    float slow_timer;      /* > 0 while frozen/slowed */
+
+    float burn_timer;      /* > 0 while on fire */
+    float burn_tick;       /* counts down to the next burn damage */
 
     // components
     SpriteComponent sprite;

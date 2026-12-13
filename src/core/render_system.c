@@ -8,6 +8,8 @@
 #include "entity.h"
 #include "game/game_definitions.h"
 
+#include "helpers.h"
+
 /* world pixels currently visible through this camera */
 static Rectangle camera_view(Camera2D *cam)
 {
@@ -91,8 +93,13 @@ void render_entities(GameState *game_state, Camera2D *camera, float alpha){
 
     for (int i = 0; i < MAX_ENTITIES; i++) {
         Entity *e = &game_state->entities.items[i];
-        if (!e->active) continue;
+        if (e->active && e->type == ENT_PUDDLE)
+            DrawCircleV(e->m.pos, e->size / 2, (Color){ 120, 220, 80, 90 });
+    }
 
+    for (int i = 0; i < MAX_ENTITIES; i++) {
+        Entity *e = &game_state->entities.items[i];
+        if (!e->active) continue;
 
         // e->sprite.face_right = (
 
@@ -103,6 +110,12 @@ void render_entities(GameState *game_state, Camera2D *camera, float alpha){
         //     e->sprite.face_right = true;
         // }
         // }
+
+
+        if (game_state->debug) {
+            float h = hurt_size(e);
+            DrawRectangleLinesEx((Rectangle){ e->m.pos.x - h/2, e->m.pos.y - h/2, h, h }, 0.5f, RED);
+        }
 
 
         TextureAsset *txasset = &asset->texture_assets[e->sprite.asset_texture_index];
@@ -116,6 +129,13 @@ void render_entities(GameState *game_state, Camera2D *camera, float alpha){
         // DrawRectangleV((Vector2){ p.x - e->size / 2, p.y - e->size / 2 },
         //                (Vector2){ e->size, e->size }, WHITE);
         // DrawTexturePro(txasset->texture,src,dest,e->sprite.origin,e->sprite.angle,WHITE);
+
+        Color tint = WHITE;
+
+        // visual effect
+        if (e->slow_timer > 0) tint = elems[ELEM_COLD].color;
+        if (e->burn_timer > 0) tint = elems[ELEM_HEAT].color;
+
         if(e->type == ENT_PROJECTILE){
             src.width = fabsf(src.width);
             // dest = (Rectangle){ p.x, p.y, e->size, e->size };
@@ -123,12 +143,17 @@ void render_entities(GameState *game_state, Camera2D *camera, float alpha){
             dest = (Rectangle){ p.x, p.y, e->size, e->size };
 
             if (e->type == ENT_PROJECTILE) {
-                DrawEllipse((int)e->m.pos.x, (int)e->m.pos.y+3, 3, 1.5f, (Color){0, 0, 0, 50});
-                e->m.pos.y -= e->z;
+                DrawEllipseV((Vector2){e->m.pos.x,e->m.pos.y+3},2.5, 1.5f,(Color){0, 0, 0, 50});
+                // DrawEllipse((int)e->m.pos.x, (int)e->m.pos.y+3, 3, 1.5f, (Color){0, 0, 0, 50});
             }
+
+            tint = elems[e->element].color;
         }
 
-        Color tint = WHITE;
+        if(e->type == ENT_PUDDLE){
+            tint = elems[e->element].color;
+        }
+
         if (e->hurt_timer > 0 && ((int)(e->hurt_timer * 20) % 2 == 0))
             tint = RED;                       /* blink ~10 times per second */
 
