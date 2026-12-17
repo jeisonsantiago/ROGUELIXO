@@ -76,6 +76,7 @@ void editor_update(Editor *ed, Map *map)
     if (IsKeyDown(KEY_D) || IsKeyDown(KEY_RIGHT)) ed->cam.target.x += step;
     if (IsKeyDown(KEY_W) || IsKeyDown(KEY_UP))    ed->cam.target.y -= step;
     if (IsKeyDown(KEY_S) || IsKeyDown(KEY_DOWN))  ed->cam.target.y += step;
+
     /* middle mouse drag pans */
     if (IsMouseButtonDown(MOUSE_BUTTON_MIDDLE)) {
         Vector2 d = GetMouseDelta();
@@ -104,7 +105,6 @@ void editor_update(Editor *ed, Map *map)
     /* palette uses SCREEN mouse, not world mouse */
     Vector2 sm = GetMousePosition();
     bool over_palette = ed->palette_open && CheckCollisionPointRec(sm, palette_rect());
-
 
     // spawn
     if (IsKeyPressed(KEY_FOUR)) ed->spawn_mode = !ed->spawn_mode;
@@ -148,6 +148,7 @@ void editor_draw(Editor *ed, Map *map)
     Rectangle view = { tl.x, tl.y, br.x - tl.x, br.y - tl.y };
     BeginMode2D(ed->cam);
     map_draw(map, context()->assets.world.texture, view);
+
     /* map border, so you can see where it ends */
     DrawRectangleLinesEx((Rectangle){ 0, 0, map->w * TILE_SIZE, map->h * TILE_SIZE },
                          1.0f / ed->cam.zoom, YELLOW);
@@ -166,6 +167,9 @@ void editor_draw(Editor *ed, Map *map)
         DrawText(SPAWN_TXT[s->type], (int)r.x + 3, (int)r.y + 1, 10, SPAWN_COL[s->type]);
     }
 
+    // map max
+    DrawRectangleLinesEx((Rectangle){0,0,MAP_MAX_W,MAP_MAX_H},1,RED);
+
     EndMode2D();
     DrawText("EDITOR  F1 play  WASD/MMB pan  wheel zoom", 10, 10, 20, RAYWHITE);
     DrawText("EDITOR  PAGE UP/DOWN select level ", 10, 40, 20, RAYWHITE);
@@ -178,7 +182,7 @@ void editor_draw(Editor *ed, Map *map)
                             m->tiles[LAYER_WALLS][ed->hover_y][ed->hover_x],
                             m->tiles[LAYER_DECORATION][ed->hover_y][ed->hover_x],
                             m->flags[ed->hover_y][ed->hover_x]),
-                 10, 35, 20, RAYWHITE);
+                 10, 70, 20, RAYWHITE);
     }
 
     Texture2D tex = context()->assets.world.texture;
@@ -233,4 +237,8 @@ void editor_draw(Editor *ed, Map *map)
         int s = TILE_SIZE * PAL_SCALE;
         DrawRectangleLines(PAL_X + (ed->tile % cols) * s, PAL_Y + (ed->tile / cols) * s, s, s, RED);
     }
+
+
+
+
 }

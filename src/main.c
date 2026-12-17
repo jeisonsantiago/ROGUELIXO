@@ -4,6 +4,7 @@
 #include "core/input.h"
 #include "editor/editor.h"
 
+#include "game/game_definitions.h"
 
 static bool   editing = false;
 static Editor editor;

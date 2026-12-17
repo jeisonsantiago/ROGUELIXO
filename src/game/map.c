@@ -1,6 +1,4 @@
 #include "map.h"
-#include <stdio.h>
-#include <string.h>
 
 static const char SPAWN_CHAR[SPAWN_COUNT] = { 'P', 'g', 'h', 'S', 'f', 'k', 't'};
 

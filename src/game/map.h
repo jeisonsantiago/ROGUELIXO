@@ -6,11 +6,7 @@
 #include <stdbool.h>
 #include "raylib.h"
 #include "move.h"
-
-#define TILE_SIZE 16
-#define MAP_MAX_W 128
-#define MAP_MAX_H 128
-#define MAX_SPAWNS 128
+#include "game_definitions.h"
 
 typedef enum {
     SPAWN_PLAYER,
@@ -21,8 +17,8 @@ typedef enum {
     SPAWN_KEY,
     SPAWN_TREASURE,
     SPAWN_PUDDLE,
-    SPAWN_COUNT } SpawnType;
-
+    SPAWN_COUNT
+} SpawnType;
 
 typedef struct Spawn{
     uint8_t type;   /* SpawnType */

@@ -3,6 +3,15 @@
 
 #include "entity.h"
 
+
+#define VIEW_W 320
+#define VIEW_H 180
+
+#define TILE_SIZE 16
+#define MAP_MAX_W 512
+#define MAP_MAX_H 512
+#define MAX_SPAWNS 128
+
 /* per-type defaults: one table instead of classes */
 typedef struct {
     float size, speed, accel, friction;
@@ -13,7 +22,7 @@ typedef struct {
 
 
 static const EntityDef defs[ENT_TYPE_COUNT] = {
-    [ENT_PLAYER] = { 12, 0.8f, 0.25f, 0.05f, 100 },
+    [ENT_PLAYER] = { 12, 0.6f, 0.25f, 0.05f, 100 },
     // [ENT_GRUNT]  = { 12, 0.5f, 0.05f, 0.05f, 3   },
     // [ENT_GHOST]  = { 12, 0.3f, 0.30f, 0.30f, 1   },
     [ENT_GRUNT]   = {12, 0.5f, 0.05f, 0.05f, 3,  8},
@@ -61,8 +70,6 @@ static const ElementDef elems[ELEM_COUNT] = {
 #define FOOD_HEAL 25
 #define TREASURE_SCORE 100
 
-// #define RANGE_MIN   16.0f   /* px, tap shot */
-// #define RANGE_MAX  160.0f   /* px, full charge */
 #define SPAWN_OFF    8.0f   /* arrow starts this far from the player */
 
 // ELEMENTS
@@ -109,6 +116,7 @@ static const uint8_t resist[ENT_TYPE_COUNT][ELEM_COUNT] = {
     [ENT_GHOST]   = { [ELEM_TOXIN] = R_IMMUNE, [ELEM_SHOCK] = R_WEAK, [ELEM_COLD] = R_RESIST },
     [ENT_SPAWNER] = { [ELEM_TOXIN] = R_IMMUNE, [ELEM_COLD]  = R_IMMUNE, [ELEM_HEAT] = R_WEAK },
 };
+
 
 
 #endif // GAME_DEFINITIONS_H

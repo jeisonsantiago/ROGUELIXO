@@ -32,37 +32,6 @@ add_executable("${CMAKE_PROJECT_NAME}" src/main.c
     src/core/helpers.h src/core/helpers.c
 
 )
-# add_executable("${CMAKE_PROJECT_NAME}" src/main.c
-#     src/pch.h
-#     src/map.h src/map.c
-#     src/room.h src/room.c
-#     src/helpers.h src/helpers.c
-#     src/asset_manager.h src/asset_manager.c
-#     src/dungeon.h src/dungeon.c
-#     src/systems/render_dungeon_system.h src/systems/render_dungeon_system.c
-#     src/shared_context.h src/shared_context.c
-#     src/gameplay.h src/gameplay.c
-#     src/player.h src/player.c
-#     src/input_state.h src/input_state.c
-#     src/entity.h src/entity.c
-#     src/monster.h src/monster.c
-#     src/systems/render_entities.h src/systems/render_entities.c
-#     src/item.h src/item.c
-#     src/systems/render_items.h src/systems/render_items.c
-#     src/systems/camera_system.h src/systems/camera_system.c
-#     src/inventory.h src/inventory.c
-#     src/entity_status.h src/entity_status.c
-#     src/trait.h src/trait.c
-#     src/factories/factory_monster.h src/factories/factory_monster.c
-#     src/factories/factory_item.h src/factories/factory_item.c
-#     src/ranged_mode.h src/ranged_mode.c
-#     src/systems/render_game_ui.h src/systems/render_game_ui.c
-#     src/systems/queue_free.h src/systems/queue_free.c
-#     src/screen.h src/screen.c
-#     src/factories/factory_npc.h src/factories/factory_npc.c
-#     src/npc.h src/npc.c
-#     src/factories/factory_set_levels.h src/factories/factory_set_levels.c
-# )
 
 if(PRODUCTION_BUILD)
         # setup the ASSETS_PATH macro to be in the root folder of your exe

@@ -10,6 +10,7 @@
 
 #include "helpers.h"
 
+
 /* world pixels currently visible through this camera */
 static Rectangle camera_view(Camera2D *cam)
 {
@@ -37,24 +38,6 @@ void draw_hp_bar(GameState *game_state)
     DrawRectangle(x, y, (int)(w * t), h, c);                   /* current hp */
     DrawText(TextFormat("%d / %d", p->hp, max_hp), x + w + 10, y, 16, RAYWHITE);
 }
-
-// static void draw_aim_line(const GameState *g, float alpha)
-// {
-//     const Entity *p = entity_get((EntityPool *)&g->entities, g->player_id);
-//     if (!p || !p->active || p->charge <= 0) return;
-//     float t    = p->charge / CHARGE_MAX;                               /* 0..1 */
-//     // float dist = RANGE_MIN + (RANGE_MAX - RANGE_MIN) * t;
-//     // Vector2 from = Vector2Lerp(p->m.prev, p->m.pos, alpha);            /* match the drawn sprite */
-//     // Vector2 to   = Vector2Add(from, Vector2Scale(p->facing, dist));
-//     // Vector2 max  = Vector2Add(from, Vector2Scale(p->facing, RANGE_MAX));
-//     DrawLineV(from, max, Fade(WHITE, 0.15f));                           /* full range, faint */
-
-//     Color red = Fade(RED,0.3f);
-//     Color yellow = Fade(YELLOW,0.3f);
-
-//     DrawLineV(from, to, t >= 1.0f ? red: yellow);                      /* current power */
-//     DrawCircleV(to, 2.0f, t >= 1.0f ? red : yellow);                    /* landing spot */
-// }
 
 /* small bar above the player while charging; color shows the damage tier */
 static void draw_charge_bar(GameState *game_state, float alpha)
@@ -101,22 +84,11 @@ void render_entities(GameState *game_state, Camera2D *camera, float alpha){
         Entity *e = &game_state->entities.items[i];
         if (!e->active) continue;
 
-        // e->sprite.face_right = (
-
-        // // if(e->type != ENT_PROJECTILE){
-        // if(e->m.vel.x > 0){
-        //     e->sprite.face_right = false;
-        // }else if(e->m.vel.x < 0){
-        //     e->sprite.face_right = true;
-        // }
-        // }
-
 
         if (game_state->debug) {
             float h = hurt_size(e);
             DrawRectangleLinesEx((Rectangle){ e->m.pos.x - h/2, e->m.pos.y - h/2, h, h }, 0.5f, RED);
         }
-
 
         TextureAsset *txasset = &asset->texture_assets[e->sprite.asset_texture_index];
         Rectangle src = asset_manager_get_texture_rect_by_index(e->sprite.texture_index,txasset);
