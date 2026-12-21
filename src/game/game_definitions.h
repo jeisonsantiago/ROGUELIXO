@@ -12,6 +12,9 @@
 #define MAP_MAX_H 512
 #define MAX_SPAWNS 128
 
+
+#define PANEL_W   240
+
 /* per-type defaults: one table instead of classes */
 typedef struct {
     float size, speed, accel, friction;
@@ -89,6 +92,8 @@ static const ElementDef elems[ELEM_COUNT] = {
 #define EXPLODE_R    32.0f
 #define EXPLODE_DMG  4
 // ELEMENTS END
+
+#define FLOW_INF  0xFFFF
 
 
 /* tiny effects: a line (radius 0) or a ring, fades out fast */

@@ -37,6 +37,7 @@ enum {                 /* per-cell rule bits */
 typedef struct Map{
     int w, h;
     uint16_t tiles[LAYER_COUNT][MAP_MAX_H][MAP_MAX_W]; /* tileset id, 0 = empty */
+    uint8_t  layer_solid[LAYER_COUNT];                 /* 0 = walkable, 1 = solid */
     uint8_t  flags[MAP_MAX_H][MAP_MAX_W];
     Spawn spawns[MAX_SPAWNS];
     int   spawn_count;
@@ -47,7 +48,6 @@ bool map_in_bounds(const Map *m, int tx, int ty);
 bool map_has(const Map *m, int tx, int ty, uint8_t flag);
 void map_set(Map *m, int tx, int ty, uint8_t flag);
 void map_clear(Map *m, int tx, int ty, uint8_t flag);
-bool map_is_solid(const Map *m, int tx, int ty);
 void map_draw(const Map *m, Texture2D tileset, Rectangle view);
 Vector2 map_player_start(const Map *m);
 void map_move(const Map *map, Mover *m, float size);
@@ -60,5 +60,6 @@ void map_remove_spawn(Map *m, int i);
 bool map_add_spawn(Map *m, int type, int x, int y);
 
 bool map_solid_at(const Map *m, float wx, float wy);
+bool map_is_solid(const Map *m, int tx, int ty);
 
 #endif // MAP_H

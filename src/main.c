@@ -15,6 +15,9 @@ int main(void)
     InitWindow(1280, 720, "gauntlet");
     SetTargetFPS(60);
 
+    // QGuiSetStyle(DEFAULT, TEXT_SIZE, 16);
+
+
     game_init();
 
     while (!WindowShouldClose()) {

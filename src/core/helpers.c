@@ -321,6 +321,28 @@ float view_scale(void)
                  GetScreenHeight() / (float)VIEW_H);
 }
 
+static Vector2 flow_steer_dir(const Entity *e, const Entity *player)
+{
+    GameState *g = &context()->game_state;
+
+    int tx = (int)floorf(e->m.pos.x / TILE_SIZE);
+    int ty = (int)floorf(e->m.pos.y / TILE_SIZE);
+    if (!map_in_bounds(&g->level.map, tx, ty)) return (Vector2){ 0, 0 };
+    uint16_t dist = g->flow_dist[ty][tx];
+    if (dist == FLOW_INF) return (Vector2){ 0, 0 };   /* unreachable (e.g. behind a closed door) */
+    /* right next to the player: steer straight at them */
+    if (dist <= 1)
+        return Vector2Normalize(Vector2Subtract(player->m.pos, e->m.pos));
+    Vector2 fd = g->flow_dir[ty][tx];
+    if (fd.x == 0.0f && fd.y == 0.0f) return (Vector2){ 0, 0 };
+    /* aim for the centre of the next tile so enemies glide cleanly through doorways */
+    Vector2 target = {
+        (tx + 0.5f + fd.x) * TILE_SIZE,
+        (ty + 0.5f + fd.y) * TILE_SIZE,
+    };
+    return Vector2Normalize(Vector2Subtract(target, e->m.pos));
+}
+
 void update_chaser(Entity *e, Entity *target)
 {
 
@@ -334,7 +356,8 @@ void update_chaser(Entity *e, Entity *target)
         return;
     }
     Vector2 d = Vector2Subtract(target->m.pos, e->m.pos);
-    Vector2 dir = Vector2Length(d) > 1.0f ? Vector2Normalize(d) : (Vector2){0, 0};
+    // Vector2 dir = Vector2Length(d) > 1.0f ? Vector2Normalize(d) : (Vector2){0, 0};
+    Vector2 dir = flow_steer_dir(e,target);
 
     float mul = e->slow_timer > 0 ? COLD_MUL : 1.0f;
 

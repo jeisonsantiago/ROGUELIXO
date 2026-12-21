@@ -45,6 +45,8 @@ static void set_cell(Map *m, int x, int y, char c) {
 
 bool map_load(Map *m, const char *path) {
     memset(m, 0, sizeof *m);
+    m->layer_solid[LAYER_WALLS] = 1;
+
     FILE *f = fopen(path, "r");
     if (!f) {TraceLog(LOG_ERROR, "map: can't open %s", path); return false;}
 
@@ -81,10 +83,10 @@ void map_clear(Map *m, int tx, int ty, uint8_t flag) {
     if (map_in_bounds(m, tx, ty)) m->flags[ty][tx] &= (uint8_t)~flag;
 }
 
-bool map_is_solid(const Map *m, int tx, int ty) {
-    if (!map_in_bounds(m, tx, ty)) return true;  /* outside = wall */
-    return m->flags[ty][tx] & TF_SOLID;
-}
+// bool map_is_solid(const Map *m, int tx, int ty) {
+//     if (!map_in_bounds(m, tx, ty)) return true;  /* outside = wall */
+//     return m->flags[ty][tx] & TF_SOLID;
+// }
 
 void map_draw(const Map *m, Texture2D tileset, Rectangle view) {
     int cols = tileset.width / TILE_SIZE;
@@ -104,26 +106,22 @@ void map_draw(const Map *m, Texture2D tileset, Rectangle view) {
                 DrawTextureRec(tileset, src, (Vector2){ (float)x * TILE_SIZE, (float)y * TILE_SIZE }, WHITE);
             }
 }
+
 Vector2 map_player_start(const Map *m)
 {
-    for (int i = 0; i < m->spawn_count; ++i) {
-        const Spawn *sp = &m->spawns[i];
-        if(sp->type == SPAWN_PLAYER){
-            return (Vector2){sp->x * TILE_SIZE,sp->y * TILE_SIZE};
+    for (int y = 0; y < m->h; y++) {
+        for (int x = 0; x < m->w; x++) {
+            if (m->flags[y][x] & TF_ENTRANCE)
+                return (Vector2){ (float)(x * TILE_SIZE), (float)(y * TILE_SIZE) };
         }
     }
-
-    // for (int l = 0; l < LAYER_COUNT; l++){
-    //     for (int y = 0; y < m->h; ++y) {
-    //         for (int x = 0; x < m->w; ++x) {
-    //             if(m->tiles[l][y][x] == T_DOOR){
-    //                 return (Vector2){x * TILE_SIZE,y * TILE_SIZE};
-    //             }
-    //         }
-    //     }
-    // }
-
-    return (Vector2){-1,-1};
+    /* fallback for old maps that still use SPAWN_PLAYER */
+    for (int i = 0; i < m->spawn_count; i++) {
+        const Spawn *sp = &m->spawns[i];
+        if (sp->type == SPAWN_PLAYER)
+            return (Vector2){ (float)(sp->x * TILE_SIZE), (float)(sp->y * TILE_SIZE) };
+    }
+    return (Vector2){ -1, -1 };
 }
 
 static bool aabb_hits_solid(const Map *map, float x0, float y0, float x1, float y1)
@@ -211,10 +209,31 @@ static bool read_map(FILE *f, Map *out)
 {
     char magic[16];
     int version, w, h;
+
+    // if (fscanf(f, "%15s %d", magic, &version) != 2) return false;
+    // if (strcmp(magic, "GAUNT") != 0 || version != 1)  return false;
+    // if (fscanf(f, "%d %d", &w, &h) != 2)             return false;
+    // if (w < 1 || h < 1 || w > MAP_MAX_W || h > MAP_MAX_H) return false;
+
     if (fscanf(f, "%15s %d", magic, &version) != 2) return false;
-    if (strcmp(magic, "GAUNT") != 0 || version != 1)  return false;
+    if (strcmp(magic, "GAUNT") != 0 || (version != 1 && version != 2)) return false;
     if (fscanf(f, "%d %d", &w, &h) != 2)             return false;
     if (w < 1 || h < 1 || w > MAP_MAX_W || h > MAP_MAX_H) return false;
+    out->w = w;
+    out->h = h;
+
+    /* defaults for old GAUNT 1 files */
+    out->layer_solid[LAYER_WALLS] = 1;
+    if (version >= 2) {
+        char word[16];
+        if (fscanf(f, "%15s", word) != 1 || strcmp(word, "SOLID") != 0) return false;
+        for (int l = 0; l < LAYER_COUNT; l++) {
+            unsigned v;
+            if (fscanf(f, "%u", &v) != 1) return false;
+            out->layer_solid[l] = (uint8_t)(v != 0);
+        }
+    }
+
     out->w = w;
     out->h = h;
     if (!read_layer(f, "GROUND", w, h, out->tiles[LAYER_GROUND])) return false;
@@ -251,7 +270,13 @@ bool map_save(const Map *m, const char *path)
 {
     FILE *f = fopen(path, "w");
     if (!f) return false;
-    fprintf(f, "GAUNT 1\n%d %d\n", m->w, m->h);
+    // fprintf(f, "GAUNT 1\n%d %d\n", m->w, m->h);
+    fprintf(f, "GAUNT 2\n%d %d\n", m->w, m->h);
+    fprintf(f, "SOLID");
+    for (int l = 0; l < LAYER_COUNT; l++)
+        fprintf(f, " %u", (unsigned)m->layer_solid[l]);
+    fputc('\n', f);
+
     fprintf(f, "GROUND\n");
     write_grid_u16(f, m, (uint16_t (*)[MAP_MAX_W])m->tiles[LAYER_GROUND]);
     fprintf(f, "WALLS\n");
@@ -310,6 +335,20 @@ bool map_solid_at(const Map *m, float wx, float wy)
 {
     int tx = (int)floorf(wx / TILE_SIZE);
     int ty = (int)floorf(wy / TILE_SIZE);
-    if (!map_in_bounds(m, tx, ty)) return true;
-    return (m->flags[ty][tx] & TF_SOLID) != 0;
+    return map_is_solid(m, tx, ty);
 }
+
+bool map_is_solid(const Map *m, int tx, int ty) {
+    if (!map_in_bounds(m, tx, ty)) return true;
+    return (m->flags[ty][tx] & (TF_SOLID | TF_DOOR)) != 0;
+}
+
+// bool map_is_solid(const Map *m, int tx, int ty) {
+//     if (!map_in_bounds(m, tx, ty)) return true;  /* outside = wall */
+//     if (m->flags[ty][tx] & TF_DOOR) return true; /* closed doors always block */
+//     for (int l = 0; l < LAYER_COUNT; l++) {
+//         if (m->layer_solid[l] && m->tiles[l][ty][tx] != 0)
+//             return true;
+//     }
+//     return false;
+// }

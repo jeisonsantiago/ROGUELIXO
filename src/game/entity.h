@@ -11,6 +11,7 @@
 typedef enum {
     ENT_NONE,
     ENT_PLAYER,
+    ENT_NPC,
     ENT_GRUNT,
     ENT_GHOST,
     ENT_PROJECTILE,

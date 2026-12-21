@@ -18,9 +18,115 @@
 #include "core/helpers.h"
 #include "game/player.h"
 
+/* static queue so it doesn't sit on the stack */
+static int16_t flow_qx[MAP_MAX_W * MAP_MAX_H];
+static int16_t flow_qy[MAP_MAX_W * MAP_MAX_H];
+
 // static GameState g;
 static Camera2D cam = {0};
 static GameState *g = NULL;
+
+static void flow_rebuild(const Map *m, int px, int py)
+{
+    /* 1. Reset distances and directions */
+    for (int y = 0; y < m->h; y++) {
+        for (int x = 0; x < m->w; x++) {
+            g->flow_dist[y][x] = FLOW_INF;
+            g->flow_dir[y][x]  = (Vector2){ 0, 0 };
+        }
+    }
+    if (!map_in_bounds(m, px, py) || map_is_solid(m, px, py)) return;
+
+    /* 2. 4-way BFS flood-fill from the player's tile */
+    static const int DX4[4] = { 1, -1,  0,  0 };
+    static const int DY4[4] = { 0,  0,  1, -1 };
+
+    int head = 0, tail = 0;
+    g->flow_dist[py][px] = 0;
+    flow_qx[tail] = (int16_t)px;
+    flow_qy[tail] = (int16_t)py;
+    tail++;
+
+    while (head < tail) {
+        int x = flow_qx[head];
+        int y = flow_qy[head];
+        head++;
+        uint16_t next_d = (uint16_t)(g->flow_dist[y][x] + 1);
+
+        for (int i = 0; i < 4; i++) {
+            int nx = x + DX4[i];
+            int ny = y + DY4[i];
+            if (!map_in_bounds(m, nx, ny) || map_is_solid(m, nx, ny)) continue;
+            if (g->flow_dist[ny][nx] != FLOW_INF) continue;
+
+            g->flow_dist[ny][nx] = next_d;
+            flow_qx[tail] = (int16_t)nx;
+            flow_qy[tail] = (int16_t)ny;
+            tail++;
+        }
+    }
+
+    /* 3. Pick the lowest-distance neighbour (8-way, corner-safe) */
+    for (int y = 0; y < m->h; y++) {
+        for (int x = 0; x < m->w; x++) {
+            uint16_t best = g->flow_dist[y][x];
+            if (best == FLOW_INF || best == 0) continue;
+
+            int bdx = 0, bdy = 0;
+            for (int dy = -1; dy <= 1; dy++) {
+                for (int dx = -1; dx <= 1; dx++) {
+                    if (dx == 0 && dy == 0) continue;
+                    int nx = x + dx;
+                    int ny = y + dy;
+                    if (!map_in_bounds(m, nx, ny)) continue;
+
+                    /* don't cut diagonally across a solid wall corner */
+                    if (dx != 0 && dy != 0) {
+                        if (map_is_solid(m, x + dx, y) || map_is_solid(m, x, y + dy))
+                            continue;
+                    }
+
+                    uint16_t d = g->flow_dist[ny][nx];
+                    if (d < best) {
+                        best = d;
+                        bdx = dx;
+                        bdy = dy;
+                    }
+                }
+            }
+
+            if (bdx != 0 || bdy != 0)
+                g->flow_dir[y][x] = Vector2Normalize((Vector2){ (float)bdx, (float)bdy });
+        }
+    }
+}
+
+static void flow_update(const Entity *player)
+{
+    if (!player) return;
+    int px = (int)floorf(player->m.pos.x / TILE_SIZE);
+    int py = (int)floorf(player->m.pos.y / TILE_SIZE);
+    if (px == g->flow_px && py == g->flow_py) return;
+
+    g->flow_px = px;
+    g->flow_py = py;
+    flow_rebuild(&g->level.map, px, py);
+}
+
+static void flow_draw_debug(const Map *m)
+{
+    for (int y = 0; y < m->h; y++) {
+        for (int x = 0; x < m->w; x++) {
+            Vector2 d = g->flow_dir[y][x];
+            if (d.x == 0.0f && d.y == 0.0f) continue;
+
+            Vector2 c   = { (x + 0.5f) * TILE_SIZE, (y + 0.5f) * TILE_SIZE };
+            Vector2 tip = { c.x + d.x * 5.0f,       c.y + d.y * 5.0f };
+            DrawLineV(c, tip, Fade(SKYBLUE, 0.7f));
+            DrawPixelV(tip, WHITE);
+        }
+    }
+}
 
 const char *game_level_path(int n)
 {
@@ -109,6 +215,8 @@ void game_update(float dt)
         return;
     }
 
+    flow_update(player);
+
     // Entity *player = entity_get(&g->entities, g->player_id);
 
     for (int i = 0; i < MAX_ENTITIES; i++) {
@@ -180,14 +288,15 @@ void game_update(float dt)
                 continue;                    /* gone, skip the move below */
             }
         case ENT_KEY:
+            set_sprite(i,6,3);
         case ENT_TREASURE:
             if (player && overlap(e, player)) {
-                if (e->type == ENT_KEY) g->keys++;
-                else                    g->score += TREASURE_SCORE;
+                if (e->type == ENT_KEY){ g->keys++;
+
+                }else                    g->score += TREASURE_SCORE;
                 entity_kill(&g->entities, i);
                 continue;
             }
-            break;
             break;
         default: break;
         }
@@ -245,6 +354,12 @@ void game_draw(float alpha)
     render_world(g,&cam,alpha);
     render_entities(g,&cam, alpha);
     draw_fx();
+
+    if(g->debug){
+        flow_draw_debug(&g->level.map);
+    }
+
+
     EndMode2D();
 
     /* letterbox */
@@ -293,6 +408,9 @@ void game_restart_level(bool from_editor)
     g->dead_timer = 0;
     g->keys       = 0;
     g->score      = g->score_start;
+
+    g->flow_px = -1;
+    g->flow_py = -1;
 
     memset(fx, 0, sizeof fx); // reset fx
 

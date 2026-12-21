@@ -26,6 +26,11 @@ typedef struct {
 
     int element; // current selected element
     bool element_enabled[4];
+
+    uint16_t flow_dist[MAP_MAX_H][MAP_MAX_W];   /* tile steps to player; 0xFFFF = blocked */
+    Vector2  flow_dir[MAP_MAX_H][MAP_MAX_W];    /* unit direction toward player */
+    int      flow_px, flow_py;                  /* last player tile used to build it */
+
 } GameState;
 
 
