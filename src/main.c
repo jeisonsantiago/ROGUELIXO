@@ -47,10 +47,12 @@ int main(void)
             editor_update(&editor,&game_level()->map);
         } else {
             /* your existing accumulator / game_update loop */
+            game_frame_input();
+
             while (time_step()) {
                 game_update(FIXED_DT);
                 input_end_step();
-                game_frame_input();
+
             }
         }
 

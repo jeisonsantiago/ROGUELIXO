@@ -14,8 +14,8 @@
 #define PAL_Y     60
 #define PAL_SCALE 2     /* 16px tiles drawn 32px */
 
-static const Color SPAWN_COL[SPAWN_COUNT] = { GREEN, RED, SKYBLUE, PURPLE, ORANGE, GOLD, YELLOW, LIME };
-static const char *SPAWN_TXT[SPAWN_COUNT] = { "P", "g", "h", "S", "f", "k", "t","p" };
+static const Color SPAWN_COL[SPAWN_COUNT] = { GREEN, RED, SKYBLUE, PURPLE, ORANGE, GOLD, YELLOW, LIME,BEIGE };
+static const char *SPAWN_TXT[SPAWN_COUNT] = { "P", "g", "h", "S", "f", "k", "t","p","N" };
 static const char *LAYER_NAME[LAYER_COUNT] = { "GROUND", "WALLS", "DECORATION" };
 static const Color LAYER_COL[LAYER_COUNT] = { SKYBLUE, RED, ORANGE };
 static bool show_solid = true;

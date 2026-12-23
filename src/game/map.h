@@ -17,6 +17,7 @@ typedef enum {
     SPAWN_KEY,
     SPAWN_TREASURE,
     SPAWN_PUDDLE,
+    SPAWN_NPC,
     SPAWN_COUNT
 } SpawnType;
 

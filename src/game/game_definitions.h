@@ -35,7 +35,9 @@ static const EntityDef defs[ENT_TYPE_COUNT] = {
     [ENT_FOOD] = { .size = 10.0f },      /* doesn't move, no hp */
     [ENT_KEY]      = { .size = 10.0f },
     [ENT_TREASURE] = { .size = 10.0f },
-    [ENT_PUDDLE] = { .size = 8,.hurt = 8}
+    [ENT_PUDDLE] = { .size = 8,.hurt = 8},
+    [ENT_NPC] = { .size = 12, .hp = 1 },
+
 };
 
 typedef enum { ELEM_HEAT , ELEM_COLD, ELEM_SHOCK, ELEM_TOXIN, ELEM_COUNT } Element;
@@ -95,12 +97,29 @@ static const ElementDef elems[ELEM_COUNT] = {
 
 #define FLOW_INF  0xFFFF
 
-
 /* tiny effects: a line (radius 0) or a ring, fades out fast */
 #define MAX_FX  32
 #define FX_TIME 0.15f
 typedef struct { Vector2 a, b; float radius; float t; Color color; } Fx;
 static Fx fx[MAX_FX];
+
+#define NPC_TALK_RANGE  26.0f   /* world pixels */
+
+#define DLG_W   640
+#define DLG_H   120
+#define DLG_PAD 30
+
+#define TALK_SPEED  35.0f   /* characters per second */
+
+
+
+static const char *npc_lines[] = {
+    "Watch out for ghosts - toxin goes right through them.",
+    "Freeze a group first, then hit them with shock.",
+    "Find a key to unlock the door ahead.",
+};
+#define NPC_LINE_COUNT  (int)(sizeof(npc_lines) / sizeof(npc_lines[0]))
+
 
 // set weakeness and resistances
 

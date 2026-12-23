@@ -18,6 +18,10 @@
 #include "core/helpers.h"
 #include "game/player.h"
 
+static int talk_npc_id = -1;    /* -1 = dialogue closed */
+static int talk_line   = 0;
+static float talk_chars = 0.0f;
+
 /* static queue so it doesn't sit on the stack */
 static int16_t flow_qx[MAP_MAX_W * MAP_MAX_H];
 static int16_t flow_qy[MAP_MAX_W * MAP_MAX_H];
@@ -25,6 +29,24 @@ static int16_t flow_qy[MAP_MAX_W * MAP_MAX_H];
 // static GameState g;
 static Camera2D cam = {0};
 static GameState *g = NULL;
+
+/* returns the closest active NPC within talk range, or -1 */
+static int find_nearby_npc(const Entity *player)
+{
+    if (!player) return -1;
+    int   best    = -1;
+    float best_d2 = NPC_TALK_RANGE * NPC_TALK_RANGE;
+    for (int i = 0; i < g->entities.active_count; i++) {
+        const Entity *e = &g->entities.items[i];
+        if (!e->active || e->type != ENT_NPC) continue;
+        float d2 = Vector2DistanceSqr(player->m.pos, e->m.pos);
+        if (d2 <= best_d2) {
+            best_d2 = d2;
+            best = i;
+        }
+    }
+    return best;
+}
 
 static void flow_rebuild(const Map *m, int px, int py)
 {
@@ -178,11 +200,37 @@ void game_frame_input(void)
 
     Entity *e = entity_get(&g->entities,g->player_id);
 
+    if (IsKeyPressed(KEY_E)) {
+        const Entity *player = entity_get(&g->entities, g->player_id);
+        if (talk_npc_id >= 0) {
+            int len = (int)strlen(npc_lines[talk_line]);
+            if ((int)talk_chars < len) {
+                talk_chars = (float)len;    /* still typing: reveal full line */
+            } else {
+                talk_line++;
+                talk_chars = 0.0f;
+                if (talk_line >= NPC_LINE_COUNT) {
+                    talk_npc_id = -1;
+                    talk_line   = 0;
+                }
+            }
+        } else {
+            int near = find_nearby_npc(player);
+            if (near >= 0) {
+                talk_npc_id = near;
+                talk_line   = 0;
+                talk_chars  = 0.0f;
+            }
+        }
+    }
+
     for (int k = 0; k < ELEM_COUNT; k++){
         if ((IsKeyPressed(KEY_ONE + k) && g->element_enabled[k])){
             g->element = k;   /* 1..4 */
         }
     }
+
+
 }
 
 void game_update(float dt)
@@ -210,6 +258,19 @@ void game_update(float dt)
     }
 
     Entity *player = entity_get(&g->entities, g->player_id);
+
+    if (talk_npc_id >= 0) {
+        int len = (int)strlen(npc_lines[talk_line]);
+        if (talk_chars < (float)len) {
+            talk_chars += TALK_SPEED * dt;
+            if (talk_chars > (float)len) talk_chars = (float)len;
+        }
+        const Entity *npc = entity_get(&g->entities, talk_npc_id);
+        float max_r = NPC_TALK_RANGE * 1.4f;
+        if (!player || !npc || Vector2DistanceSqr(player->m.pos, npc->m.pos) > max_r * max_r)
+            talk_npc_id = -1;
+    }
+
     if (player && player->hp <= 0) {
         g->dead_timer = DEATH_TIME;
         return;
@@ -252,8 +313,8 @@ void game_update(float dt)
             e->life -= FIXED_DT;
             if (projectile_vs_puddles(e)) { entity_kill(&g->entities, i); continue; }
             if (e->life <= 0 ||
-                map_solid_at(&g->level.map, e->m.pos.x, e->m.pos.y) ||
-                projectile_hit(e)) {
+                    map_solid_at(&g->level.map, e->m.pos.x, e->m.pos.y) ||
+                    projectile_hit(e)) {
                 if (e->element == ELEM_TOXIN)       /* one step back, out of the wall */
                     spawn_puddle(Vector2Subtract(e->m.pos, e->m.vel));
                 entity_kill(&g->entities, i);
@@ -353,6 +414,16 @@ void game_draw(float alpha)
     BeginMode2D(cam);
     render_world(g,&cam,alpha);
     render_entities(g,&cam, alpha);
+
+    if (talk_npc_id < 0) {
+        const Entity *player = entity_get(&g->entities, g->player_id);
+        int near = find_nearby_npc(player);
+        if (near >= 0) {
+            const Entity *npc = &g->entities.items[near];
+            DrawText("[E]", (int)npc->m.pos.x - 8, (int)(npc->m.pos.y - npc->size - 10), 10, YELLOW);
+        }
+    }
+
     draw_fx();
 
     if(g->debug){
@@ -396,6 +467,41 @@ void game_draw_hud(void)
 
     DrawText(TextFormat("element %s  (wheel / 1-4)", elems[g->element].name),
              20, 120, 20, elems[g->element].color);
+
+    if (talk_npc_id >= 0) {
+        /* same virtual-viewport rect as main.c */
+        float sw = (float)GetScreenWidth(), sh = (float)GetScreenHeight();
+        float scale = sw / VIEW_W < sh / VIEW_H ? sw / VIEW_W : sh / VIEW_H;
+        float ox = (sw - VIEW_W * scale) * 0.5f;
+        float oy = (sh - VIEW_H * scale) * 0.5f;
+        /* box sized in virtual coords, then mapped to screen */
+        float vw = VIEW_W * 0.85f;
+        float vh = VIEW_H * 0.24f;
+        int bx = (int)(ox + (VIEW_W - vw) * 0.5f * scale);
+        int by = (int)(oy + (VIEW_H - vh - 10.0f) * scale);
+        int bw = (int)(vw * scale);
+        int bh = (int)(vh * scale);
+        int pad  = (int)(6.0f * scale);
+        int f_sm = (int)(6.0f * scale);
+        int f_md = (int)(7.0f * scale);
+        if (f_sm < 10) f_sm = 10;
+        if (f_md < 12) f_md = 12;
+        DrawRectangle(bx, by, bw, bh, (Color){ 18, 20, 28, 230 });
+        DrawRectangleLines(bx, by, bw, bh, RAYWHITE);
+        DrawText("Guide", bx + pad, by + pad, f_sm, GOLD);
+
+        // draw typewriter style
+        const char *full = npc_lines[talk_line];
+        int len = (int)strlen(full);
+        int vis = (int)talk_chars;
+        DrawText(TextSubtext(full, 0, vis), bx + pad, by + pad + f_sm + 6, f_md, RAYWHITE);
+
+        if (vis >= len) {
+            const char *hint = (talk_line + 1 < NPC_LINE_COUNT) ? "[E] next" : "[E] close";
+            int hw = MeasureText(hint, f_sm);
+            DrawText(hint, bx + bw - hw - pad, by + bh - f_sm - pad, f_sm, GRAY);
+        }
+    }
 }
 
 Level *game_level(void) { return &g->level; }
@@ -411,6 +517,9 @@ void game_restart_level(bool from_editor)
 
     g->flow_px = -1;
     g->flow_py = -1;
+
+    talk_npc_id = -1;    /* -1 = dialogue closed */
+    talk_line   = 0;
 
     memset(fx, 0, sizeof fx); // reset fx
 

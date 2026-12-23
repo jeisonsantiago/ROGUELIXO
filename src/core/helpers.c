@@ -274,6 +274,10 @@ void spawn_from_map(const Map *m)
         case SPAWN_TREASURE:
             set_sprite(entity_spawn(&g->entities, ENT_TREASURE, p), 1, 0);
             break;
+        case SPAWN_NPC: {
+            set_sprite(entity_spawn(&g->entities, ENT_NPC, p), 2,5);
+            break;
+            }
         default:
             break;
         }
