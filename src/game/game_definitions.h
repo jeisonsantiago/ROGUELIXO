@@ -111,8 +111,6 @@ static Fx fx[MAX_FX];
 
 #define TALK_SPEED  35.0f   /* characters per second */
 
-
-
 static const char *npc_lines[] = {
     "Watch out for ghosts - toxin goes right through them.",
     "Freeze a group first, then hit them with shock.",
@@ -141,6 +139,40 @@ static const uint8_t resist[ENT_TYPE_COUNT][ELEM_COUNT] = {
     [ENT_SPAWNER] = { [ELEM_TOXIN] = R_IMMUNE, [ELEM_COLD]  = R_IMMUNE, [ELEM_HEAT] = R_WEAK },
 };
 
+#define DLG_MAX_LINES 8
 
+typedef struct {
+    const char *name;
+    const char *lines[DLG_MAX_LINES];
+    int count;
+} Dialogue;
+
+static const Dialogue dialogues[] = {
+    [0] = {
+        .name  = "Guide",
+        .lines = {
+            "Watch out for ghosts - toxin goes right through them.",
+            "Freeze a group first, then hit them with shock.",
+            "Find a key to unlock the door ahead.",
+        },
+        .count = 3,
+    },
+    [1] = {
+        .name  = "Blacksmith",
+        .lines = {
+            "Fire melts grunts fast, but don't waste it on nothing.",
+            "Bring me more treasure and I might have work for you.",
+        },
+        .count = 2,
+    },
+};
+#define DIALOGUE_COUNT (int)(sizeof(dialogues) / sizeof(dialogues[0]))
+
+/* NULL if id is unset (-1) or out of range */
+static inline const Dialogue *dialogue_get(int id)
+{
+    if (id < 0 || id >= DIALOGUE_COUNT) return NULL;
+    return &dialogues[id];
+}
 
 #endif // GAME_DEFINITIONS_H

@@ -62,6 +62,8 @@ typedef struct Entity{
     Vector2 facing;     /* last move direction, normalized; player starts facing down {0,1} */
     float   cooldown;   /* seconds until the player can fire again */
     float   life;       /* seconds left before a projectile dies */
+
+    int16_t dialog_id;     /* index into dialogues[]; -1 = none */
 } Entity;
 
 typedef struct EntityPool{

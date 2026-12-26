@@ -237,6 +237,7 @@ void spawn_puddle(Vector2 p)
 void spawn_from_map(const Map *m)
 {
     GameState *g = &context()->game_state;
+    int npc_n = 0;
 
     for (int i = 0; i < m->spawn_count; i++) {
         const Spawn *s = &m->spawns[i];
@@ -275,7 +276,11 @@ void spawn_from_map(const Map *m)
             set_sprite(entity_spawn(&g->entities, ENT_TREASURE, p), 1, 0);
             break;
         case SPAWN_NPC: {
-            set_sprite(entity_spawn(&g->entities, ENT_NPC, p), 2,5);
+            int id = entity_spawn(&g->entities, ENT_NPC, p);
+            Entity *npc = entity_get(&g->entities, id);
+            if (npc) npc->dialog_id = (int16_t)(npc_n % DIALOGUE_COUNT);
+            npc_n++;
+            set_sprite(id, 2, 5);
             break;
             }
         default:

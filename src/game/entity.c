@@ -35,6 +35,7 @@ int entity_spawn(EntityPool *p, EntityType type, Vector2 pos)
         },
         .size = d->size,
         .hp   = d->hp,
+        .dialog_id = -1,   /* no dialogue until spawn assigns one */
     };
     p->active_count++;
     return i;

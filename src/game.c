@@ -38,7 +38,7 @@ static int find_nearby_npc(const Entity *player)
     float best_d2 = NPC_TALK_RANGE * NPC_TALK_RANGE;
     for (int i = 0; i < g->entities.active_count; i++) {
         const Entity *e = &g->entities.items[i];
-        if (!e->active || e->type != ENT_NPC) continue;
+        if (!e->active || e->type != ENT_NPC || e->dialog_id < 0) continue;
         float d2 = Vector2DistanceSqr(player->m.pos, e->m.pos);
         if (d2 <= best_d2) {
             best_d2 = d2;
@@ -192,8 +192,6 @@ void game_init(void)
 }
 
 // /* spawn a shot just in front of the shooter, moving along its facing */
-
-
 void game_frame_input(void)
 {
     float wheel = GetMouseWheelMove();
@@ -203,15 +201,21 @@ void game_frame_input(void)
     if (IsKeyPressed(KEY_E)) {
         const Entity *player = entity_get(&g->entities, g->player_id);
         if (talk_npc_id >= 0) {
-            int len = (int)strlen(npc_lines[talk_line]);
-            if ((int)talk_chars < len) {
-                talk_chars = (float)len;    /* still typing: reveal full line */
+            const Entity *npc = entity_get(&g->entities, talk_npc_id);
+            const Dialogue *d = dialogue_get(npc ? npc->dialog_id : -1);
+            if (!d) {
+                talk_npc_id = -1;
             } else {
-                talk_line++;
-                talk_chars = 0.0f;
-                if (talk_line >= NPC_LINE_COUNT) {
-                    talk_npc_id = -1;
-                    talk_line   = 0;
+                int len = (int)strlen(d->lines[talk_line]);
+                if ((int)talk_chars < len) {
+                    talk_chars = (float)len;    /* still typing: reveal full line */
+                } else {
+                    talk_line++;
+                    talk_chars = 0.0f;
+                    if (talk_line >= d->count) {
+                        talk_npc_id = -1;
+                        talk_line   = 0;
+                    }
                 }
             }
         } else {
@@ -229,8 +233,6 @@ void game_frame_input(void)
             g->element = k;   /* 1..4 */
         }
     }
-
-
 }
 
 void game_update(float dt)
@@ -260,15 +262,22 @@ void game_update(float dt)
     Entity *player = entity_get(&g->entities, g->player_id);
 
     if (talk_npc_id >= 0) {
-        int len = (int)strlen(npc_lines[talk_line]);
-        if (talk_chars < (float)len) {
-            talk_chars += TALK_SPEED * dt;
-            if (talk_chars > (float)len) talk_chars = (float)len;
-        }
         const Entity *npc = entity_get(&g->entities, talk_npc_id);
         float max_r = NPC_TALK_RANGE * 1.4f;
-        if (!player || !npc || Vector2DistanceSqr(player->m.pos, npc->m.pos) > max_r * max_r)
+        if (!player || !npc || Vector2DistanceSqr(player->m.pos, npc->m.pos) > max_r * max_r) {
             talk_npc_id = -1;
+        } else {
+            const Dialogue *d = dialogue_get(npc->dialog_id);
+            if (!d) {
+                talk_npc_id = -1;
+            } else {
+                int len = (int)strlen(d->lines[talk_line]);
+                if (talk_chars < (float)len) {
+                    talk_chars += TALK_SPEED * dt;
+                    if (talk_chars > (float)len) talk_chars = (float)len;
+                }
+            }
+        }
     }
 
     if (player && player->hp <= 0) {
@@ -394,8 +403,6 @@ void game_update(float dt)
     }
 }
 
-
-
 void game_draw(float alpha)
 {
     float scale = view_scale();
@@ -430,7 +437,6 @@ void game_draw(float alpha)
         flow_draw_debug(&g->level.map);
     }
 
-
     EndMode2D();
 
     /* letterbox */
@@ -445,7 +451,58 @@ void game_draw(float alpha)
     draw_hp_bar(g);
 }
 
+/* word-wraps 'full' to max_w, then draws only the first 'vis' characters */
+static void draw_wrapped_typewriter(const char *full, int vis,
+                                    int x, int y, int max_w, int font_size, Color col)
+{
+    if (!full || vis <= 0) return;
 
+    char buf[256];
+    int p = 0;
+
+    while (full[p] != '\0') {
+        int line_start = p;
+        int line_end   = p;
+
+        while (full[p] != '\0' && full[p] != '\n') {
+            /* find end of the next word (including any leading spaces) */
+            int next = p;
+            while (full[next] == ' ') next++;
+            while (full[next] != '\0' && full[next] != ' ' && full[next] != '\n') next++;
+
+            int cand_len = next - line_start;
+            if (cand_len >= (int)sizeof(buf)) cand_len = (int)sizeof(buf) - 1;
+            memcpy(buf, full + line_start, (size_t)cand_len);
+            buf[cand_len] = '\0';
+
+            /* fits on this line, or first word on the line (always take at least one) */
+            if (MeasureText(buf, font_size) <= max_w || line_end == line_start) {
+                line_end = next;
+                p = next;
+            } else {
+                break;
+            }
+        }
+
+        /* draw only the revealed portion of this wrapped line */
+        int show = vis - line_start;
+        if (show <= 0) break;
+
+        int line_len = line_end - line_start;
+        if (show > line_len) show = line_len;
+        if (show >= (int)sizeof(buf)) show = (int)sizeof(buf) - 1;
+
+        memcpy(buf, full + line_start, (size_t)show);
+        buf[show] = '\0';
+        DrawText(buf, x, y, font_size, col);
+
+        y += font_size + 4;
+
+        /* skip a single newline or spaces before the next line */
+        if (full[p] == '\n') p++;
+        while (full[p] == ' ') p++;
+    }
+}
 
 void game_draw_hud(void)
 {
@@ -488,18 +545,24 @@ void game_draw_hud(void)
         if (f_md < 12) f_md = 12;
         DrawRectangle(bx, by, bw, bh, (Color){ 18, 20, 28, 230 });
         DrawRectangleLines(bx, by, bw, bh, RAYWHITE);
-        DrawText("Guide", bx + pad, by + pad, f_sm, GOLD);
 
-        // draw typewriter style
-        const char *full = npc_lines[talk_line];
-        int len = (int)strlen(full);
-        int vis = (int)talk_chars;
-        DrawText(TextSubtext(full, 0, vis), bx + pad, by + pad + f_sm + 6, f_md, RAYWHITE);
+        const Entity *npc = entity_get(&g->entities, talk_npc_id);
+        const Dialogue *d = dialogue_get(npc ? npc->dialog_id : -1);
+        if (d) {
+            DrawText(d->name, bx + pad, by + pad, f_sm, GOLD);
 
-        if (vis >= len) {
-            const char *hint = (talk_line + 1 < NPC_LINE_COUNT) ? "[E] next" : "[E] close";
-            int hw = MeasureText(hint, f_sm);
-            DrawText(hint, bx + bw - hw - pad, by + bh - f_sm - pad, f_sm, GRAY);
+            const char *full = d->lines[talk_line];
+            int len = (int)strlen(full);
+            int vis = (int)talk_chars;
+            draw_wrapped_typewriter(full, vis,
+                                    bx + pad, by + pad + f_sm + 6,
+                                    bw - pad * 2, f_md, RAYWHITE);
+
+            if (vis >= len) {
+                const char *hint = (talk_line + 1 < d->count) ? "[E] next" : "[E] close";
+                int hw = MeasureText(hint, f_sm);
+                DrawText(hint, bx + bw - hw - pad, by + bh - f_sm - pad, f_sm, GRAY);
+            }
         }
     }
 }
